@@ -8,6 +8,7 @@ import { isValidBar, sanitizeBar } from './DataManager.js';
  * from disk or the network and must not retain the entire raw series. */
 export interface ChartHistorySource {
   readonly baseTimeframe: TimeFrame;
+  /** Stop at the next page boundary if accept returns false. */
   visit(from: number, through: number, accept: (bars: readonly OHLCBar[], firstIndex: number) => boolean | void): Promise<number>;
 }
 
@@ -96,6 +97,12 @@ export class SharedChartHistory {
     if (!b) return 'loading';
     if (b.error || b.entry.error) return 'error';
     return b.entry.through === through && b.revision === b.entry.revision ? 'ready' : 'loading';
+  }
+
+  /** Whether the view has a snapshot for its current source and interval. */
+  hasSnapshot(chart: ChartHistoryHost): boolean {
+    const b=this.bindings.get(chart);
+    return !!b && b.revision>=0 && !b.error;
   }
 
   error(chart: ChartHistoryHost): Error | undefined {
