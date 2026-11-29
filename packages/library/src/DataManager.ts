@@ -143,13 +143,15 @@ export class DataManager {
 
   appendBar(bar: OHLCBar): void {
     if (!isValidBar(bar)) return;
-    this.data.push(sanitizeBar(this.withSeriesTime(bar)));
+    const timed=this.withSeriesTime(bar);
+    this.data.push(Object.isFrozen(timed)&&isSanitized(timed)?timed:sanitizeBar(timed));
     this.changes++;
   }
 
   updateLastBar(bar: OHLCBar): void {
     if (!isValidBar(bar)) return;
-    const sanitized = sanitizeBar(this.withSeriesTime(bar));
+    const timed=this.withSeriesTime(bar);
+    const sanitized=Object.isFrozen(timed)&&isSanitized(timed)?timed:sanitizeBar(timed);
     this.changes++;
     if (this.data.length === 0) {
       this.data.push(sanitized);
