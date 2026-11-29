@@ -1508,3 +1508,7 @@ told which panel is open (or `null`) whenever that changes.
 ### Host replay workspace overlays and viewport
 
 Use `overlayContainer` on widget options to keep dialogs inside a host-owned fullscreen workspace. With `chart.setHostReplayViewport(true)`, widget layout capture and restore include each chart's independent horizontal viewport and manual price range; restore after the host loads the revealed bars. Use grid drawing sync for matching symbols.
+
+### Shared paged history for host clocks
+
+For host-clocked multi-chart workspaces, `SharedChartHistory` from `@tradecanvas/chart` accepts a `ChartHistorySource` with an absolute cursor and a bounded `visit(from, through, accept)` reader (milliseconds). Call `sync(views, through)` with the complete active view set; disable widget-local resampling (`resampleTimeframes: false`). It shares source reads and canonical candles, batches appends, invalidates history on rewind, and supports an optional inactive-resolution cache via `configure`. The host still owns execution and the clock. Check `status(chart, through)` before allowing actions on a stale view and call `dispose()` when finished. Active chart histories remain complete for indicator accuracy.
