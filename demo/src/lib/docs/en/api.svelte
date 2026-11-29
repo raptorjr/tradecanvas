@@ -1185,6 +1185,7 @@ new ChartWidget(host, {
 })`}</code></pre>
 
 <h2>ChartWidgetGrid</h2>
+<p>For host-clocked multi-chart workspaces, <code>SharedChartHistory</code> coordinates a paged <code>ChartHistorySource</code> with the active chart views and their exact timeframes. Call <code>sync(views, through)</code> with the complete set and a millisecond clock; set <code>resampleTimeframes: false</code> on the widgets. It shares source reads and aggregates, batches appends, and invalidates stale data on rewind. The host owns execution and the clock. Use <code>status(chart, through)</code> to detect stale views and <code>dispose()</code> on teardown. Full revealed chart histories remain available for indicators.</p>
 <p>For a host supplying its own historical bars, <code>onChartSymbolChange(widget, symbol)</code> identifies the cell that needs data; <code>widget.setHostTimeframes(timeframes, fallback)</code> changes that cell's interval whitelist and menu. <code>onChartMenuItems(widget, context)</code> scopes host menu actions to the originating cell; <code>onChartUnpark(widget, index)</code> runs once a parked cell has restored.</p>
 <p>
   Several chart widgets side by side, each with its own symbol, interval,

@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Shared paged chart history coordinates host-owned clocks and immutable OHLCV sources across chart resolutions, batches appends, and shares identical candle objects while preserving independent viewports and indicator histories.
+
 - Static host replay: per-chart symbol-change callback and runtime interval whitelist.
 
 - Host replay layouts now restore independent chart zoom, scroll and manual price scale; embedded widget dialogs follow the host overlay/fullscreen container; shared drawing sidebar menus open beside their actual anchor and on hover. Synced drawings populate newly opened charts.

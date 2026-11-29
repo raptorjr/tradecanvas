@@ -4,6 +4,8 @@ export type { IndicatorSpec, IndicatorHost } from './frameworks/syncIndicators.j
 export { feedBars, CORRECTABLE_BARS } from './frameworks/feedBars.js';
 export type { BarFeedHost, FedBars } from './frameworks/feedBars.js';
 export { DataManager } from './DataManager.js';
+export { SharedChartHistory } from './SharedChartHistory.js';
+export type { ChartHistorySource, ChartHistoryHost, ChartHistoryView, ChartHistoryStatus } from './SharedChartHistory.js';
 export { HISTORY_RETRY_MS, DEFAULT_HISTORY_PAGE_SIZE } from './HistoryPager.js';
 export type { HistoryLoader } from './HistoryPager.js';
 export { ThemeManager } from './ThemeManager.js';
