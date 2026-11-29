@@ -8,7 +8,7 @@ import { isValidBar, sanitizeBar } from './DataManager.js';
  * from disk or the network and must not retain the entire raw series. */
 export interface ChartHistorySource {
   readonly baseTimeframe: TimeFrame;
-  visit(from: number, through: number, accept: (bars: readonly OHLCBar[], firstIndex: number) => void): Promise<number>;
+  visit(from: number, through: number, accept: (bars: readonly OHLCBar[], firstIndex: number) => boolean | void): Promise<number>;
 }
 
 /** The existing Chart methods needed by the history coordinator. */
@@ -133,7 +133,7 @@ export class SharedChartHistory {
     for (const view of views) {
       const { chart, source, timeframe } = view, zone = view.zone ?? null;
       if (next.has(chart)) throw new Error('Duplicate chart history view');
-      if (!(timeframeToMs(source.baseTimeframe) > 0) || timeframeToMs(timeframe) < timeframeToMs(source.baseTimeframe)) {
+      if (!(timeframeToMs(source.baseTimeframe) > 0) || !(timeframeToMs(timeframe) >= timeframeToMs(source.baseTimeframe))) {
         throw new RangeError('Chart timeframe is finer than its source');
       }
       let entry = this.entries.find(e => e.source === source && e.timeframe === timeframe && e.zone === zone);
@@ -231,7 +231,7 @@ export class SharedChartHistory {
     let next=Math.min(...drafts.map(d=>d.cursor)), previous=-Infinity;
     const interval=timeframeToMs(source.baseTimeframe);
     const actual=await source.visit(next,through,(bars,firstIndex)=>{
-      if (this.disposed||generation!==this.generation) return;
+      if (this.disposed||generation!==this.generation) return false;
       if (firstIndex!==next) throw new Error('Noncontiguous chart history source cursor');
       for (let i=0;i<bars.length;i++) {
         const bar=bars[i], at=firstIndex+i;
@@ -247,6 +247,7 @@ export class SharedChartHistory {
         }
       }
       next+=bars.length;
+      return true;
     });
     if (this.disposed||generation!==this.generation) return null;
     if (actual!==next) throw new Error('Incomplete chart history source cursor');
