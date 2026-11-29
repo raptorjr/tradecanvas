@@ -219,3 +219,15 @@ describe('DataManager.version', () => {
     expect(dm.version()).toBe(before);
   });
 });
+
+
+describe('immutable shared bars', () => {
+  it('shares canonical frozen bar objects across independent stores without mutating them', () => {
+    const a=new DataManager(),b=new DataManager();
+    const first=Object.freeze({time:1700000000000,open:1,high:2,low:1,close:2,volume:1});
+    a.appendBar(first);b.appendBar(first);
+    expect(a.getData()[0]).toBe(first);expect(b.getData()[0]).toBe(first);
+    const next=Object.freeze({...first,high:3,close:3});
+    a.updateLastBar(next);expect(a.getData()[0]).toBe(next);expect(b.getData()[0]).toBe(first);
+  });
+});
