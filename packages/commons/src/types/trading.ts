@@ -141,6 +141,8 @@ export interface TradingConfig {
    * profit in the profit or loss colour.
    */
   positionLabel?: string | ((ctx: PositionLabelContext) => string);
+  /** Anchor trading line tags to the left or right of the plot. Defaults to right. Price-axis badges stay on the axis. */
+  tagSide?: 'left' | 'right';
   /** Format a position's SL/TP amount at the protective price, including during a drag. */
   protectiveAmountLabel?: (ctx: PositionLabelContext) => string;
   /** Optional extra pending order tag text at its displayed price, including during a drag. */
