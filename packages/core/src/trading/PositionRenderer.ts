@@ -65,7 +65,7 @@ export class PositionRenderer {
     dragState: DragState | null = null,
   ): void {
     this.renderLines(ctx, positions, currentPrice, viewport, config, dragState);
-    drawTags(ctx, this.tags(positions, currentPrice, viewport, config, dragState), viewport, theme, buttons);
+    drawTags(ctx, this.tags(positions, currentPrice, viewport, config, dragState), viewport, theme, buttons, [], 0, [], config.tagSide);
   }
 
   /** Each position's entry line, its open profit or loss as a band to the price, its stop's and target's lines. */

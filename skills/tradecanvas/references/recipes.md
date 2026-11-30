@@ -1512,3 +1512,7 @@ Use `overlayContainer` on widget options to keep dialogs inside a host-owned ful
 ### Shared paged history for host clocks
 
 For host-clocked multi-chart workspaces, `SharedChartHistory` from `@tradecanvas/chart` accepts a `ChartHistorySource` with an absolute cursor and a bounded `visit(from, through, accept)` reader (milliseconds). Call `sync(views, through)` with the complete active view set; disable widget-local resampling (`resampleTimeframes: false`). It shares source reads and canonical candles, batches appends, invalidates history on rewind, and supports an optional inactive-resolution cache via `configure`. The host still owns execution and the clock. Check `status(chart, through)` before allowing actions on a stale view and call `dispose()` when finished. Active chart histories remain complete for indicator accuracy.
+
+### Trading line label alignment
+
+Use `chart.setTradingConfig({ tagSide: 'left' })` to anchor trading line labels to the left edge of the plot, or `tagSide: 'right'` (the default) to put them on the right. Labels, buttons and draggable tag hit areas move together; price-axis badges stay on the axis.

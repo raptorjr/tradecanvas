@@ -60,7 +60,7 @@ export class OrderRenderer {
     buttons: LineButton[] = [],
   ): void {
     this.renderLines(ctx, orders, viewport, config, dragState);
-    drawTags(ctx, this.tags(orders, viewport, config, dragState), viewport, theme, buttons);
+    drawTags(ctx, this.tags(orders, viewport, config, dragState), viewport, theme, buttons, [], 0, [], config.tagSide);
   }
 
   /** Each order's line (and, while it is dragged, a ghost where it was), and its stop's and target's. */

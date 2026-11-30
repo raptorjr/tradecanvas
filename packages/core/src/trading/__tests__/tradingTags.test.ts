@@ -103,3 +103,29 @@ describe('long host labels in narrow plots', () => {
     expect(wide.texts).toContain('Long +$960.00 · +24.00 pts · +96 ticks · +0.096%');
   });
 });
+
+describe('left aligned trading tags', () => {
+  it('stacks nearby tags towards the right and stays inside the plot', () => {
+    const bounds = { left: 20, right: 1020 };
+    expect(layoutTags([{ y: 50, width: 100 }, { y: 60, width: 80 }, { y: 90, width: 50 }], bounds, 'left')).toEqual([
+      { x: 28, fits: true }, { x: 136, fits: true }, { x: 28, fits: true },
+    ]);
+    expect(layoutTags([{ y: 50, width: 600 }, { y: 50, width: 600 }], bounds, 'left')).toEqual([
+      { x: 28, fits: true }, { x: 420, fits: false },
+    ]);
+  });
+  it('moves both displayed labels and their interactive hit boxes', () => {
+    const { ctx } = recordingCtx();
+    const tag: TradingTag = { y: 50, color: '#4c8dff', cells: [
+      { kind: 'stamp', text: '2' }, { kind: 'text', text: 'Long' },
+      { kind: 'button', icon: UI_ICONS.x, action: { type: 'removeStop', positionId: 'p1', which: 'stopLoss' } },
+    ], grab: { kind: 'stop', positionId: 'p1', which: 'stopLoss' } };
+    const buttons: LineButton[] = [];
+    const boxes: import('../tradingTags.js').TagBox[] = [];
+    const rects: import('../tradingTags.js').TagRect[] = [];
+    drawTags(ctx, [tag], unitViewport, theme, buttons, boxes, 19, rects, 'left');
+    expect(rects[0].x).toBe(TAG_GAP);
+    expect(boxes[0].x).toBe(TAG_GAP);
+    expect(buttons[0].x).toBe(TAG_GAP + 16 + 34);
+  });
+});

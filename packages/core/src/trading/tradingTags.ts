@@ -151,7 +151,13 @@ function tagTop(y: number): number {
 export function layoutTags(
   items: readonly { y: number; width: number }[],
   plot: { left: number; right: number },
+  side: 'left' | 'right' = 'right',
 ): { x: number; fits: boolean }[] {
+  // Reflect the geometry, not the tag contents or button ordering. Both
+  // sides use the same collision and overflow rules.
+  if (side === 'left') {
+    return layoutTags(items, { left: -plot.right, right: -plot.left }).map((p, i) => ({ x: -p.x - items[i].width, fits: p.fits }));
+  }
   const placed: { x0: number; x1: number; y: number }[] = [];
   return items.map(({ y, width }) => {
     let x = plot.right - TAG_GAP - width;
@@ -168,12 +174,12 @@ export function layoutTags(
 }
 
 /**
- * Draw `tags` at the right of the plot, laid out so none covers another,
+ * Draw `tags` at the chosen edge of the plot, laid out so none covers another,
  * and add their buttons to `buttons`, and the tags that take their line to
  * `boxes`, where they were drawn. A tag that did not fit is drawn first,
  * under the others, with neither: what may lie under another tag can't be
  * pressed. `rightInset` keeps a strip at the plot's right edge clear, for
- * a control drawn there; `rects` gets where every tag was drawn.
+ * a control drawn there; `rects` gets where every tag was drawn. `side` defaults to right.
  */
 export function drawTags(
   ctx: CanvasRenderingContext2D,
@@ -184,6 +190,7 @@ export function drawTags(
   boxes: TagBox[] = [],
   rightInset = 0,
   rects: TagRect[] = [],
+  side: 'left' | 'right' = 'right',
 ): void {
   if (tags.length === 0) return;
   const { chartRect } = viewport;
@@ -194,6 +201,7 @@ export function drawTags(
   const places = layoutTags(
     fittedTags.map((tag, i) => ({ y: tag.y, width: sums[i] })),
     { left: chartRect.x, right: chartRect.x + chartRect.width - rightInset },
+    side,
   );
   const order = tags.map((_, i) => i).sort((a, b) => Number(places[a].fits) - Number(places[b].fits));
   for (const i of order) {

@@ -538,7 +538,7 @@ export class TradingManager {
       ...this.positionRenderer.tags(positions, this.currentPrice, viewport, positionConfig, drag),
       ...this.orderRenderer.tags(orders, viewport, config, drag),
     ];
-    drawTags(ctx, tags, viewport, theme, this.buttons, this.tagBoxes, this.tagInset, this.drawnTags);
+    drawTags(ctx, tags, viewport, theme, this.buttons, this.tagBoxes, this.tagInset, this.drawnTags, config.tagSide);
   }
 
   /**
