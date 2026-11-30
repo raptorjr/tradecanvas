@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Trading line labels can be anchored to the left or right of the plot via `TradingConfig.tagSide`, retaining button and drag hit areas.
+
 - Shared paged chart history coordinates host-owned clocks and immutable OHLCV sources across chart resolutions, batches appends, and shares identical candle objects while preserving independent viewports and indicator histories.
 
 - Static host replay: per-chart symbol-change callback and runtime interval whitelist.
