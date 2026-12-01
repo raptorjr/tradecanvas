@@ -2007,6 +2007,10 @@ For host-clocked multi-chart workspaces, `SharedChartHistory` from `@tradecanvas
 
 Use `chart.setTradingConfig({ tagSide: 'left' })` to anchor trading line labels to the left edge of the plot, or `tagSide: 'right'` (the default) to put them on the right. Labels, buttons and draggable tag hit areas move together; price-axis badges stay on the axis.
 
+## Recorded trade executions
+
+Use `chart.setExecutionHistory(trades, options)` to draw read-only recorded fills without enabling trading or changing the execution adapter. Pass complete position lifecycles in execution order, with time in Unix milliseconds and actual prices. `connect` and `quantities` default to true. The optional `formatTime` callback receives milliseconds; use the host's masked time label when appropriate. Supply only revealed executions, and clear with `chart.setExecutionHistory([])` on a symbol change. The host owns the trade-count filter.
+
 ==============================================================================
 skills/tradecanvas/references/indicators.md
 ==============================================================================
