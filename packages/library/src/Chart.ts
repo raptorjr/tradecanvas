@@ -1,3 +1,4 @@
+import { ExecutionHistoryOverlay, type HistoricalTrade, type ExecutionHistoryOptions } from './trading/ExecutionHistoryOverlay.js';
 import type {
   ChartOptions,
   ChartType,
@@ -207,6 +208,16 @@ export class Chart {
   private drawingManager: DrawingManager;
   private drawingRenderer: DrawingRenderer;
   private tradingManager: TradingManager;
+  private executionHistory = new ExecutionHistoryOverlay();
+  private executionHistoryListening = false;
+  private executionHistoryMove = (event: MouseEvent): void => {
+    const rect = this.container.getBoundingClientRect();
+    const point = event.buttons ? null : {x:event.clientX-rect.left,y:event.clientY-rect.top};
+    if (this.executionHistory.setPointer(point)) this.engine.requestRender(LayerType.Overlay);
+  };
+  private executionHistoryLeave = (): void => {
+    if (this.executionHistory.setPointer(null)) this.engine.requestRender(LayerType.Overlay);
+  };
   /** The order book on the plot: it draws with or without the trading layer. */
   private depthLayer = new DepthOverlayLayer();
   private tradingRenderer: TradingRenderer;
@@ -3196,6 +3207,34 @@ export class Chart {
   /** The open positions on the chart (`setPositions`, or the execution adapter's). */
   getPositions(): TradingPosition[] {
     return this.tradingManager.getPositions();
+  }
+
+  /**
+   * Replace the host's read-only execution history. Pass all fills of each
+   * selected trade in their original order, with time in Unix milliseconds.
+   * This neither places orders nor modifies the adapter's fills or P&L.
+   * Only time-aligned charts draw it; the host supplies the revealed history.
+   * Pass an empty array to clear the overlay.
+   */
+  setExecutionHistory(trades: readonly HistoricalTrade[], options: ExecutionHistoryOptions = {}): void {
+    if(this.disposed)return;
+    this.executionHistory.setTrades(trades,options);
+    if(trades.length&&!this.executionHistoryListening){
+      this.container.addEventListener('mousemove',this.executionHistoryMove);
+      this.container.addEventListener('mouseleave',this.executionHistoryLeave);
+      this.container.addEventListener('mousedown',this.executionHistoryLeave);
+      this.executionHistoryListening=true;
+    }else if(!trades.length)this.stopExecutionHistoryPointer();
+    this.engine.requestRender(LayerType.Overlay);
+  }
+
+  private stopExecutionHistoryPointer(): void {
+    if(!this.executionHistoryListening)return;
+    this.container.removeEventListener('mousemove',this.executionHistoryMove);
+    this.container.removeEventListener('mouseleave',this.executionHistoryLeave);
+    this.container.removeEventListener('mousedown',this.executionHistoryLeave);
+    this.executionHistoryListening=false;
+    this.executionHistory.setPointer(null);
   }
 
   /** Fills marked on the chart, oldest first: the execution adapter's, or `addFill`'s. */
@@ -6440,6 +6479,8 @@ export class Chart {
     this.a11y?.destroy();
     this.a11y = null;
     this.interactionManager.detach();
+    this.stopExecutionHistoryPointer();
+    this.executionHistory.setTrades([]);
     this.tradingManager.destroy();
     this.animator.dispose();
     this.crosshairTooltip.destroy();
@@ -6897,7 +6938,8 @@ export class Chart {
     layer: 'main' | 'overlay' | 'ui',
   ): void {
     const overlays = overlaysForLayer(this.pluginManager.getOverlays(), layer);
-    if (overlays.length === 0) return;
+    const history=layer==='overlay'&&this.isTimeAligned();
+    if (overlays.length === 0&&!history) return;
     const context = {
       viewport: this.viewport.getState(),
       data: this.getDisplayData(),
@@ -6906,6 +6948,7 @@ export class Chart {
     for (const overlay of overlays) {
       overlay.render(ctx, context);
     }
+    if(history)this.executionHistory.render(ctx,context);
   }
 
   private buildPriceLimits() {
