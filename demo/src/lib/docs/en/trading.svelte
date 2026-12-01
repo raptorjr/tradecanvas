@@ -470,3 +470,17 @@ new Chart(host, { features: { marks: false } })            // or chart.setFeatur
   The open profit on the tag and the band to the price take the colour of the highest stop whose
   <code>pnl</code> is at or under the position's profit or loss, in money.
 </p>
+
+<h2>Historical executions</h2>
+<p>Use <code>chart.setExecutionHistory</code> for read-only historical fills, including scale-ins and partial exits. It works without the trading feature and does not change order state, realised P&amp;L or saved layouts. Supply complete trades in execution order; times are Unix milliseconds. Only time-aligned charts draw the history. Supply only executions revealed to the user.</p>
+<pre><code>{`chart.setExecutionHistory([{
+  id: 'trade-1',
+  executions: [
+    { time: 1800000000000, price: 100, side: 'buy', quantity: 2, kind: 'entry' },
+    { time: 1800000060000, price: 103, side: 'sell', quantity: 1, kind: 'exit' },
+    { time: 1800000120000, price: 104, side: 'sell', quantity: 1, kind: 'exit' },
+  ],
+}], { connect: true, quantities: true })
+chart.setExecutionHistory([]) // clear
+`}</code></pre>
+<p>Hover a fill to read its quantity, price, reason and a time label. For a simulated or masked calendar, provide <code>formatTime</code> to the options, taking milliseconds and returning a display label. Clear or replace the history when changing symbols. The host chooses how many completed trades to pass; the overlay has no fill-count truncation.</p>
