@@ -348,3 +348,5 @@ export type {
   CounterClockPoint,
   CounterClockOptions,
 } from '@tradecanvas/commons';
+
+export type { HistoricalExecution, HistoricalTrade, ExecutionHistoryOptions } from './trading/ExecutionHistoryOverlay.js';
