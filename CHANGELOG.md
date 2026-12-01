@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Historical execution overlay** (`@tradecanvas/chart`): show complete host-provided trades with price-anchored fills, optional quantity labels and connecting lines, and hover details. Independent of execution adapters and chart layouts.
+
 - Trading line labels can be anchored to the left or right of the plot via `TradingConfig.tagSide`, retaining button and drag hit areas.
 
 - Shared paged chart history coordinates host-owned clocks and immutable OHLCV sources across chart resolutions, batches appends, and shares identical candle objects while preserving independent viewports and indicator histories.
