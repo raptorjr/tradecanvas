@@ -6948,7 +6948,7 @@ export class Chart {
     for (const overlay of overlays) {
       overlay.render(ctx, context);
     }
-    if(history)this.executionHistory.render(ctx,context);
+    if(history)this.executionHistory.render(ctx,context,this.announcedTimeframe ? timeframeToMs(this.announcedTimeframe) : 0);
   }
 
   private buildPriceLimits() {
