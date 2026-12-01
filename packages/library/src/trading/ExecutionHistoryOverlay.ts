@@ -112,13 +112,13 @@ export class ExecutionHistoryOverlay {
     try{
       ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();
       if(this.options.connect!==false){
-        ctx.strokeStyle=theme.textSecondary;ctx.lineWidth=1;ctx.globalAlpha=.65;ctx.setLineDash([4,3]);
+        ctx.strokeStyle='#ffffff';ctx.lineWidth=1;ctx.globalAlpha=.95;ctx.setLineDash([]);
         for(let i=lower(this.segmentEnds,from,v=>v);i<this.segments.length;i++){
           const {a,b}=this.segments[i];if(a.time>to)break;if(b.time<from)continue;
           if(a.time<data[0].time*unit||b.time>=end)continue;
           const ax=x(a),bx=x(b),ay=y(a),by=y(b);
           if(![ax,bx,ay,by].every(Number.isFinite))continue;
-          ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.strokeStyle='#252525';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='#ffffff';ctx.lineWidth=1;ctx.stroke();
         }
         ctx.globalAlpha=1;ctx.setLineDash([]);
       }
@@ -127,12 +127,14 @@ export class ExecutionHistoryOverlay {
         const f=this.fills[i];if(f.time>to)break;
         const px=x(f),py=y(f);
         if(!Number.isFinite(px)||!Number.isFinite(py)||px<r.x||px>r.x+r.width||py<r.y||py>r.y+r.height)continue;
-        const color=f.side==='buy'?theme.candleUp:theme.candleDown,sign=f.side==='buy'?1:-1;
+        const color='#ffffff',sign=f.side==='buy'?1:-1;
         ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=1.5;
-        ctx.beginPath();ctx.arc(px,py,2,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.arc(px,py,2,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#252525';ctx.lineWidth=1;ctx.stroke();
         ctx.beginPath();ctx.moveTo(px,py+sign*3);ctx.lineTo(px-5,py+sign*10);ctx.lineTo(px+5,py+sign*10);ctx.closePath();
+        ctx.strokeStyle='#252525';ctx.lineWidth=3;ctx.stroke();
+        ctx.strokeStyle=color;ctx.lineWidth=1.5;
         if(f.kind==='entry')ctx.fill();else ctx.stroke();
-        if(this.options.quantities!==false)ctx.fillText(String(f.quantity),px,py+sign*18);
+        if(this.options.quantities!==false){ctx.strokeStyle='#252525';ctx.lineWidth=2;ctx.strokeText(String(f.quantity),px,py+sign*18);ctx.fillText(String(f.quantity),px,py+sign*18);}
         this.hits.push({x:px,y:py+sign*5,fill:f});
       }
       const hit=this.hitAt(this.pointer);
