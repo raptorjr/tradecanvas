@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Historical executions use white markers and solid white connectors with a thin dark contrast outline.
+
 - **Historical execution overlay** (`@tradecanvas/chart`): show complete host-provided trades with price-anchored fills, optional quantity labels and connecting lines, and hover details. Independent of execution adapters and chart layouts.
 
 - Trading line labels can be anchored to the left or right of the plot via `TradingConfig.tagSide`, retaining button and drag hit areas.
