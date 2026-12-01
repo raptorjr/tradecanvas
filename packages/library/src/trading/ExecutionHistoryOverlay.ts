@@ -30,6 +30,8 @@ export interface ExecutionHistoryOptions {
   connect?: boolean;
   /** Show quantity beside each execution. Defaults to true. */
   quantities?: boolean;
+  /** Optional host time label, receiving Unix milliseconds. Useful for masked or simulated dates. */
+  formatTime?: (timeMs: number) => string;
 }
 type IndexedFill = HistoricalExecution & { tradeId: string };
 type Segment = { a: IndexedFill; b: IndexedFill };
@@ -83,7 +85,7 @@ export class ExecutionHistoryOverlay {
     }
     return nearest;
   }
-  render(ctx:CanvasRenderingContext2D,context:OverlayRenderContext): void {
+  render(ctx:CanvasRenderingContext2D,context:OverlayRenderContext,barDurationMs=0): void {
     this.hits=[];
     const {viewport,data,theme}=context;
     if(!data.length||!this.fills.length)return;
@@ -93,8 +95,18 @@ export class ExecutionHistoryOverlay {
     // fills later than its opening timestamp; map those to that last bar.
     const from=data[Math.max(0,s.visible.from-1)].time*unit;
     const last=data[data.length-1].time*unit;
-    const to=s.visible.to>=data.length-1?Infinity:data[Math.min(data.length-1,s.visible.to+1)].time*unit;
-    const x=(f:IndexedFill)=>s.timeToX(Math.min(f.time,last)/unit);
+    const end=last+(barDurationMs>0?barDurationMs:1);
+    const to=s.visible.to>=data.length-1?end-1:data[Math.min(data.length-1,s.visible.to+1)].time*unit;
+    // Place on the containing candle, never interpolate through a market
+    // closure or clamp an execution from a not-yet-loaded bar to the last one.
+    const x=(f:IndexedFill)=>{
+      const time=f.time/unit, index=lower(data,time,b=>b.time);
+      const i=index<data.length&&data[index].time===time?index:index-1;
+      if(i<0||i>=data.length)return NaN;
+      const start=data[i].time*unit;
+      if(f.time!==start&&(!(barDurationMs>0)||f.time>=start+barDurationMs))return NaN;
+      return s.indexToX(i);
+    };
     const y=(f:IndexedFill)=>s.priceToY(f.price);
     ctx.save();
     try{
@@ -103,8 +115,10 @@ export class ExecutionHistoryOverlay {
         ctx.strokeStyle=theme.textSecondary;ctx.lineWidth=1;ctx.globalAlpha=.65;ctx.setLineDash([4,3]);
         for(let i=lower(this.segmentEnds,from,v=>v);i<this.segments.length;i++){
           const {a,b}=this.segments[i];if(a.time>to)break;if(b.time<from)continue;
-          if(b.time<data[0].time*unit)continue;
-          ctx.beginPath();ctx.moveTo(x(a),y(a));ctx.lineTo(x(b),y(b));ctx.stroke();
+          if(a.time<data[0].time*unit||b.time>=end)continue;
+          const ax=x(a),bx=x(b),ay=y(a),by=y(b);
+          if(![ax,bx,ay,by].every(Number.isFinite))continue;
+          ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
         }
         ctx.globalAlpha=1;ctx.setLineDash([]);
       }
@@ -126,7 +140,7 @@ export class ExecutionHistoryOverlay {
         const f=hit.fill,price=viewport.formatPrice?.(f.price)??String(f.price);
         // Use the chart's own time formatter (including host masking). Never
         // fall back to a real date for a host that has concealed its timeline.
-        const time=viewport.formatTime?.(f.time/unit);
+        const time=this.options.formatTime?.(f.time)??viewport.formatTime?.(f.time/unit);
         const lines=[(f.side==='buy'?'Buy ':'Sell ')+f.quantity+' @ '+price,f.reason||(f.kind==='entry'?'Entry':'Exit'),...(time?[time]:[])];
         ctx.font='11px '+theme.font.family;ctx.textAlign='left';ctx.textBaseline='middle';
         const width=Math.min(r.width,Math.max(...lines.map(t=>ctx.measureText(t).width))+16),height=lines.length*16+8;
