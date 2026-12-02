@@ -7304,6 +7304,12 @@
         "kind": "boolean"
       },
       {
+        "name": "symbolSyncInToolbar",
+        "type": "boolean",
+        "doc": "Replace the symbol info button with a symbol-only sync toggle in the shared toolbar. Default `false`.",
+        "kind": "boolean"
+      },
+      {
         "name": "sharedDrawingTools",
         "type": "boolean",
         "doc": "Show the drawing sidebar only on the active chart. Default `false`.",

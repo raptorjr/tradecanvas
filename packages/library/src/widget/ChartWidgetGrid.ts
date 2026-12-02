@@ -67,6 +67,8 @@ export interface ChartWidgetGridOptions {
   sharedToolbar?: boolean;
   /** Put the arrangement picker in place of the replay button in the shared toolbar. Requires `sharedToolbar`; hides each chart's replay button. Default `false`. */
   layoutPickerInToolbar?: boolean;
+  /** Replace the symbol info button with a symbol-only sync toggle in the shared toolbar. Default `false`. */
+  symbolSyncInToolbar?: boolean;
   /** Show the drawing sidebar only on the active chart. Default `false`. */
   sharedDrawingTools?: boolean;
   /** The chart in use changed (pressed, or the grid shrank). */
@@ -172,6 +174,7 @@ export class ChartWidgetGrid {
   constructor(container: HTMLElement, private readonly options: ChartWidgetGridOptions = {}) {
     this.layout = isGridLayout(options.layout) ? options.layout : '1x2';
     this.sync = { ...DEFAULT_GRID_SYNC, ...options.sync };
+    if (options.symbolSyncInToolbar && !options.sharedToolbar) throw new Error('symbolSyncInToolbar requires sharedToolbar.');
     if (options.layoutPickerInToolbar && !options.sharedToolbar) {
       throw new Error('layoutPickerInToolbar requires sharedToolbar.');
     }
@@ -382,6 +385,7 @@ export class ChartWidgetGrid {
     const read = readWidgetFeatures(patch);
     for (const c of this.cells) c.widget.setFeatures(read);
     this.featureSwitches = { ...this.featureSwitches, ...read };
+    if (this.options.symbolSyncInToolbar) this.syncSharedToolbar();
   }
 
   /** Every chart's theme. */
@@ -725,6 +729,7 @@ export class ChartWidgetGrid {
         if (!toolbar) return;
         cell.widgetRoot = widgetRoot;
         cell.toolbar = toolbar;
+        if (this.options.symbolSyncInToolbar) this.installSymbolSync(toolbar);
 
         const liveReplayButton = toolbar.querySelector<HTMLElement>('[data-role="replay"]');
         if (liveReplayButton) cell.replayButton = liveReplayButton;
@@ -875,7 +880,33 @@ export class ChartWidgetGrid {
     return s;
   }
 
+  private installSymbolSync(toolbar: HTMLElement): void {
+    const selector = toolbar.querySelector<HTMLElement>('[data-role="symbol"]');
+    if (!selector) return;
+    const info = toolbar.querySelector<HTMLElement>('[data-role="symbolInfo"]');
+    let button = toolbar.querySelector<HTMLButtonElement>('[data-role="symbolSync"]');
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tcw-btn-icon';
+      button.dataset.role = 'symbolSync';
+      button.innerHTML = createIcon('link', 16);
+      button.title = this.t('grid.sync.symbol.hint');
+      button.setAttribute('aria-label', this.t('grid.sync.symbol.hint'));
+      button.addEventListener('click', () => this.setSync({ symbol: !this.sync.symbol }));
+      selector.after(button);
+    }
+    info?.remove();
+    this.renderSymbolSync(button);
+  }
+
+  private renderSymbolSync(button: HTMLButtonElement): void {
+    button.classList.toggle('tcw-active', this.sync.symbol);
+    button.setAttribute('aria-pressed', String(this.sync.symbol));
+  }
+
   private renderBar(): void {
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-role="symbolSync"]')) this.renderSymbolSync(button);
     this.layoutPicker?.render();
     for (const [key, btn] of this.syncButtons) {
       btn.classList.toggle('tcw-active', this.sync[key]);
