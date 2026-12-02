@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Host-owned replay preserves manual price-axis zoom and range across same-market series replacements, including timeframe changes; new symbols still reset when the host clears the viewport.
+
 - Host-provided chart context menu actions appear before native chart commands, with a separator. Drawing and indicator menus keep their existing order.
 
 - Historical executions use white markers and solid white connectors with a thin dark contrast outline.

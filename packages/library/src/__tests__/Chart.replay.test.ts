@@ -240,6 +240,41 @@ describe('Host-owned replay viewport', () => {
     expect(state().barWidth + state().barSpacing).toBeCloseTo(originalUnit);
   });
 
+  it('keeps a manually held price range through host timeframe resampling', () => {
+    const source = bars(60);
+    chart.setData(source);
+    chart.setHostReplayViewport(true);
+    // The price-axis drag holds the scale without changing the configured
+    // default (Auto). Reproduce that exact operation without pointer input.
+    const held = chart as unknown as { holdPriceScale(): void; viewport: { scalePriceRange(factor: number): void } };
+    held.holdPriceScale();
+    held.viewport.scalePriceRange(1.5);
+    const before = chart.captureHostReplayView()!;
+    expect(before.autoScale).toBe(false);
+    chart.setData(source.filter((_, i) => i % 5 === 0));
+    const after = chart.captureHostReplayView()!;
+    expect(after.autoScale).toBe(false);
+    expect(after.priceRange).toEqual(before.priceRange);
+    chart.setData(source);
+    expect(chart.captureHostReplayView()!.priceRange).toEqual(before.priceRange);
+    // A different symbol is not a same-series update. Its price range must
+    // fit the new prices and the configured automatic default is restored.
+    chart.setHostReplayViewport(false);
+    chart.setData(source.map(b => ({ ...b, open: b.open + 1000, high: b.high + 1000, low: b.low + 1000, close: b.close + 1000 })));
+    chart.setHostReplayViewport(true);
+    expect(chart.isAutoScale()).toBe(true);
+    expect(chart.captureHostReplayView()!.priceRange.min).toBeGreaterThan(900);
+  });
+
+  it('still fits price ranges when host replay auto-scale is enabled', () => {
+    chart.setHostReplayViewport(true);
+    chart.setAutoScale(true);
+    const before = chart.captureHostReplayView()!;
+    chart.setData(bars(30).map(b => ({ ...b, open: b.open + 100, high: b.high + 100, low: b.low + 100, close: b.close + 100 })));
+    expect(chart.isAutoScale()).toBe(true);
+    expect(chart.captureHostReplayView()!.priceRange.min).toBeGreaterThan(before.priceRange.max);
+  });
+
   it('does not pull a historical view to the newest candle', () => {
     const source = bars(301);
     chart.setHostReplayViewport(true);
