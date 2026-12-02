@@ -11,9 +11,11 @@ function hostEntries(items: readonly WidgetMenuItem[], prefix = HOST_PREFIX): Co
   });
 }
 
-/** A menu's entries with a host's own after them, a separator between. */
-export function withHostItems(entries: readonly ContextMenuEntry[], items: readonly WidgetMenuItem[]): ContextMenuEntry[] {
-  return [...entries, ...(entries.length > 0 && items.length > 0 ? ['separator' as const] : []), ...hostEntries(items)];
+/** Combine native and host entries, separating nonempty groups. */
+export function withHostItems(entries: readonly ContextMenuEntry[], items: readonly WidgetMenuItem[], hostFirst = false): ContextMenuEntry[] {
+  const host = hostEntries(items);
+  const separator = entries.length > 0 && host.length > 0 ? ['separator' as const] : [];
+  return hostFirst ? [...host, ...separator, ...entries] : [...entries, ...separator, ...host];
 }
 
 /** Runs the host entry picked; false when the entry is the widget's own. */

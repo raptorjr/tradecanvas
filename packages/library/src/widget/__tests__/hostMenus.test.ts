@@ -20,3 +20,17 @@ describe('host menu submenus', () => {
     expect(flat).toHaveBeenCalledTimes(1);
   });
 });
+
+ describe('host chart menu priority', () => {
+  it('places host entries first without changing submenu dispatch or adding empty separators', () => {
+    const select = vi.fn();
+    const items = [{ label: 'Order', onSelect: vi.fn(), submenu: [{ label: '2', onSelect: select }] }];
+    const native = [{ id: 'reset', label: 'Reset' }];
+    expect(withHostItems(native, items, true)).toMatchObject([{ id: 'host:0', submenu: [{ id: 'host:0:0' }] }, 'separator', { id: 'reset' }]);
+    expect(withHostItems(native, [], true)).toEqual(native);
+    expect(withHostItems([], items, true)).toMatchObject([{ id: 'host:0' }]);
+    expect(pickHostItem('host:0:0', items)).toBe(true);
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(pickHostItem('reset', items)).toBe(false);
+  });
+});

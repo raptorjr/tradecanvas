@@ -215,7 +215,8 @@ export class WidgetMenus {
   ): void {
     if (!this.chartMenu) return;
     const extra = this.host.options.chartMenuItems?.(context) ?? [];
-    const all = withHostItems(entries, extra);
+    // Host trading actions should be immediately accessible at the cursor.
+    const all = withHostItems(entries, extra, true);
     if (all.length === 0) return;
     const chartRect = this.host.chartContainer.getBoundingClientRect();
     const rootRect = this.host.root.getBoundingClientRect();
