@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Host-provided chart context menu actions appear before native chart commands, with a separator. Drawing and indicator menus keep their existing order.
+
 - Historical executions use white markers and solid white connectors with a thin dark contrast outline.
 
 - **Historical execution overlay** (`@tradecanvas/chart`): show complete host-provided trades with price-anchored fills, optional quantity labels and connecting lines, and hover details. Independent of execution adapters and chart layouts.
