@@ -329,7 +329,7 @@ describe('ChartWidget toolbar parts of the host with no room', () => {
 });
 
 describe('ChartWidget menu entries of the host', () => {
-  it('adds the host’s entries after the widget’s, with where the menu opened', () => {
+  it('adds the host’s chart entries before the widget’s, with where the menu opened', () => {
     const seen: unknown[] = [];
     const picked: string[] = [];
     widget = new ChartWidget(host, {
@@ -343,9 +343,9 @@ describe('ChartWidget menu entries of the host', () => {
     FakeChart.last.emit('chartContextMenu', { area: 'plot', x: 10, y: 10, price: 95, time: 1000 });
     expect(seen).toEqual([{ area: 'plot', price: 95, time: 1000 }]);
     const labels = menuItems().map((b) => b.textContent);
-    expect(labels[labels.length - 1]).toBe('Copy price');
+    expect(labels[0]).toBe('Copy price');
     expect(labels.length).toBeGreaterThan(1);
-    menuItems()[labels.length - 1].click();
+    menuItems()[0].click();
     expect(picked).toEqual(['copy']);
 
     // The widget's own entries still work.
