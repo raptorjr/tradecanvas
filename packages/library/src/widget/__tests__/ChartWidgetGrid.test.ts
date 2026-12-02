@@ -682,3 +682,37 @@ it('notifies a static host when a parked cell finishes restoring', async () => {
   await nextFrame();await nextFrame();
   expect(restored).toEqual([1]);
 });
+
+describe('shared toolbar symbol sync', () => {
+  it('replaces info, syncs only symbols from the active chart and persists the toggle', async () => {
+    make({ bar: false, sharedToolbar: true, symbolSyncInToolbar: true, layouts: false, cells: [{ symbol: 'AAA', timeframe: '1m' }, { symbol: 'BBB', timeframe: '5m' }] });
+    const activeToolbar = () => host.querySelector<HTMLElement>('.tcw-grid-active-toolbar .tcw-toolbar')!;
+    const toggle = () => activeToolbar().querySelector<HTMLButtonElement>('[data-role="symbolSync"]')!;
+    const names = () => grid.getWidgets().map(w => w.getSymbol());
+    const intervals = () => grid.getWidgets().map(w => w.getTimeframe());
+    const originalIntervals = intervals();
+    expect(toggle().previousElementSibling?.getAttribute('data-role')).toBe('symbol');
+    expect(activeToolbar().querySelector('[data-role="symbolInfo"]')).toBeNull();
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+    grid.setActive(1);
+    toggle().click();
+    expect(names()).toEqual(['BBB','BBB']);
+    expect(intervals()).toEqual(originalIntervals);
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    await grid.getWidgets()[0].setSymbol('CCC');
+    expect(names()).toEqual(['CCC','CCC']);
+    expect(intervals()).toEqual(originalIntervals);
+    const saved = grid.captureLayout();
+    toggle().click();
+    await grid.getWidgets()[1].setSymbol('DDD');
+    expect(names()).toEqual(['CCC','DDD']);
+    await grid.restoreLayout(saved);
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['CCC','CCC']);
+    grid.setLayout('2x2');
+    expect(names()).toEqual(['CCC','CCC','CCC','CCC']);
+    expect(activeToolbar().querySelectorAll('[data-role="symbolSync"]')).toHaveLength(1);
+    grid.setActive(2);
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  });
+});
