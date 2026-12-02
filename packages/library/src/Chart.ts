@@ -1271,6 +1271,9 @@ export class Chart {
       return;
     }
     const anchor = this.hostReplayViewport ? this.captureHostReplayAnchor() : null;
+    // The host can explicitly preserve a same-market replay viewport, while
+    // disabling it (or clearing data) for a genuinely different symbol.
+    const preservePriceScale = this.hostReplayViewport && this.getDisplayData().length > 0 && !this.priceFit.isAuto();
     // A full replace is a new series: a stream's reconnect no longer merges into it.
     this.snapshotKey = null;
     this.endReplaySession();
@@ -1285,7 +1288,11 @@ export class Chart {
     // Otherwise a price-axis drag or vertical pan on the old symbol silently
     // keeps the new symbol's chart stuck on the old price range. Auto-scale
     // set off fits the new series once too, then holds it.
-    this.priceFit.newSeries(this.series.length() === 0);
+    // A host-owned same-market resample must keep a manual Y range just as
+    // it keeps the X anchor. Preserve the user's explicit auto preference,
+    // not a drag-induced freeze as a new global setting.
+    if (preservePriceScale && this.series.length() > 0) this.priceFit.hold();
+    else this.priceFit.newSeries(this.series.length() === 0);
     // New data context (symbol / timeframe) — drop stale alert prev-values so
     // the next tick seeds cleanly instead of crossing against the old series.
     // The bars kept: a bar the chart can't take is left out.
