@@ -561,13 +561,15 @@ describe('RenderEngine — a GPU layer under the scene', () => {
     const lines = vi.fn();
     const labels = vi.fn();
     ctx.sessionShading = { render: vi.fn(), rects: () => [shade], isVisible: () => true } as unknown as RenderContext['sessionShading'];
+    const customShade = { x: 50, y: 0, width: 49, height: 200, color: '#5486bf', alpha: 0.1 };
+    ctx.indicatorEngine = { ...fakeIndicators([]), backgroundRects: () => [customShade] } as unknown as RenderContext['indicatorEngine'];
     ctx.sessionBreaks = { renderLines: lines, renderLabels: labels, lineRects: () => [dash], isVisible: () => true } as unknown as RenderContext['sessionBreaks'];
     const { gpu } = fakeGpu();
     engine.attachGpu(gpu);
     engine.setRenderContext(ctx);
     engine.start();
     runFrame();
-    expect(gpu.render).toHaveBeenCalledWith(expect.objectContaining({ background: expect.objectContaining({ grid: true, rects: [shade, dash] }) }));
+    expect(gpu.render).toHaveBeenCalledWith(expect.objectContaining({ background: expect.objectContaining({ grid: true, rects: [shade, customShade, dash] }) }));
     expect(lines).not.toHaveBeenCalled();
     expect(stack(gpu)).toEqual(['gpu', 'scene', 'top']);
     expect(labels).not.toHaveBeenCalled();
