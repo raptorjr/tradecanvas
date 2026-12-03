@@ -315,6 +315,16 @@ export interface ResolvedIndicatorStyle {
   plots?: Record<string, IndicatorPlotStyle>;
 }
 
+/** A filled CSS-pixel rectangle beneath the main price series. The engine clips it to the plot. */
+export interface IndicatorBackgroundRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  alpha: number;
+}
+
 export interface IndicatorPlugin {
   descriptor: IndicatorDescriptor;
   calculate(data: DataSeries, config: IndicatorConfig): IndicatorOutput;
@@ -340,6 +350,16 @@ export interface IndicatorPlugin {
    * Indicators read from this one recompute from that far back.
    */
   revisesBefore?(config: IndicatorConfig): number;
+  /** Optional price-pane background shading, drawn behind the series on Canvas 2D and WebGL.
+   * Uses the same instance visibility, interval filters and styles as render().
+   * It does not contribute to price ranges or require numeric indicator values.
+   */
+  backgroundRects?(
+    output: IndicatorOutput,
+    viewport: ViewportState,
+    style: ResolvedIndicatorStyle,
+    context: IndicatorRenderContext,
+  ): readonly IndicatorBackgroundRect[];
   /**
    * Draws the instance. `context.theme` is the theme the chart draws with:
    * colours and a font for what the style doesn't give (a mark where a line
