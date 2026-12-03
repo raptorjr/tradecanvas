@@ -150,14 +150,14 @@ describe('Chart.updateBar', () => {
     expect(inside(chart).currentPriceLine.getPrice()).toBe(8);
   });
 
-  it('compares the price line of a corrected last bar with the bar before it', () => {
+  it('compares the price line of a corrected last bar with its own open', () => {
     const { chart } = make();
     chart.setData(slots(0, 40).map((b) => ({ ...b, close: 10, open: 10 })));
     chart.updateBar({ ...at(39, 12), open: 10 });
     expect(inside(chart).currentPriceLine.previousClose).toBe(10);
     chart.updateBar({ ...at(38, 11), open: 10 });
     chart.updateBar({ ...at(39, 9), open: 10 });
-    expect(inside(chart).currentPriceLine.previousClose).toBe(11);
+    expect(inside(chart).currentPriceLine.previousClose).toBe(10);
   });
 
   it('seeds the price alert from a corrected last bar: the next price crosses from it', () => {

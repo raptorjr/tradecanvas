@@ -1304,8 +1304,8 @@ export class Chart {
       if (lastKept) this.alertManager.seedLastValue('price', lastKept.close);
     }
     this.recalcIndicators(kept);
-    // Auto-set current price line from last bar's close
-    if (lastKept) this.currentPriceLine.setPrice(lastKept.close);
+    // Match the last OHLC candle, including on a replace or rewind.
+    if (lastKept) this.currentPriceLine.setPrice(lastKept.close, lastKept.open);
     this.updateViewportAndRender(!anchor);
     if (anchor && kept.length) this.restoreHostReplayAnchor(anchor);
     else this.fitFewColumns();
@@ -1478,8 +1478,8 @@ export class Chart {
     // Re-finalise the bar that just closed (its last tick may differ from the
     // final close) and compute the new one; everything older is untouched.
     this.recalcIndicatorsFrom(data, data.length - 2);
-    // Measured from the close before it, as a stream measures a new bar: one opening there is level.
-    this.currentPriceLine.setPrice(bar.close, data[data.length - 2]?.close);
+    // The tag follows the shown candle body, not the preceding close.
+    this.currentPriceLine.setPrice(bar.close, bar.open);
     this.updateViewportAndRender(follow);
     if (replayFollow && data.length > before) this.followHostReplayFrontier();
     if (data.length !== before) this.emitBars(data.length);
@@ -1510,7 +1510,7 @@ export class Chart {
     const data = this.series.bars();
     this.recalcIndicatorsFrom(data, before - 1);
     this.crosshairHandler.setData(data);
-    this.currentPriceLine.setPrice(price, data[data.length - 2]?.close);
+    this.currentPriceLine.setPrice(price, data[data.length - 1]?.open);
     this.updateViewportAndRender(follow);
     if (replayFollow && data.length > before) this.followHostReplayFrontier();
     if (data.length !== before) this.emitBars(data.length);
@@ -1532,7 +1532,7 @@ export class Chart {
       if (write.to === 'hidden') this.scheduleRender();
       return;
     }
-    this.currentPriceLine.setPrice(bar.close);
+    this.currentPriceLine.setPrice(bar.close, bar.open);
     // Keep indicator lines in sync with the forming bar. Without this, panel
     // + overlay indicators freeze until bar close. Only the last bar changed.
     const data = this.series.bars();
@@ -1554,8 +1554,8 @@ export class Chart {
       if (write.to === 'hidden') this.scheduleRender();
       return;
     }
-    this.currentPriceLine.setPrice(tick.price);
     const data = this.series.bars();
+    this.currentPriceLine.setPrice(tick.price, data[data.length - 1]?.open);
     this.recalcIndicatorsFrom(data, data.length - 1);
     this.followLivePrice(tick.price);
     this.lastBarMoved();
@@ -1602,7 +1602,7 @@ export class Chart {
     this.announceIndicatorUpdate(i);
     if (i === data.length - 1) {
       // As `setData` leaves the last bar: the price line's, and where the next price crosses from.
-      this.currentPriceLine.setPrice(bar.close, data[i - 1]?.close);
+      this.currentPriceLine.setPrice(bar.close, bar.open);
       this.alertManager.seedLastValue('price', bar.close);
     }
     this.refreshShownBar(i);
@@ -5499,7 +5499,7 @@ export class Chart {
         follow = false;
       }
       // The price line follows the replay, not the live market.
-      this.currentPriceLine.setPrice(shownBar.close, barIndex > 0 ? coarse[barIndex - 1].close : undefined);
+      this.currentPriceLine.setPrice(shownBar.close, shownBar.open);
       this.crosshairHandler.setData(this.series.bars());
       // Up to when it has shown: the next step's time (past the last one, its spacing on).
       const next = series[index + 1]?.time;
@@ -5533,7 +5533,7 @@ export class Chart {
       else this.series.updateReplayed(shown);
       loaded = index + 1;
       this.replayForming = { index, path };
-      this.drawFormingBar(shown, index > 0 ? coarse[index - 1].close : undefined, appended, follow);
+      this.drawFormingBar(shown, appended, follow);
       this.feedReplayForming(coarse, index, path, f);
       this.loadReplaySteps(coarse, index);
     });
@@ -5544,8 +5544,8 @@ export class Chart {
    * one, without the live price: alerts and orders keep watching the market.
    * A new bar fits the view as a replay step does.
    */
-  private drawFormingBar(bar: OHLCBar, previousClose: number | undefined, appended: boolean, follow: boolean): void {
-    this.currentPriceLine.setPrice(bar.close, previousClose);
+  private drawFormingBar(bar: OHLCBar, appended: boolean, follow: boolean): void {
+    this.currentPriceLine.setPrice(bar.close, bar.open);
     this.lastBarMoved();
     const data = this.series.bars();
     this.recalcIndicatorsFrom(data, data.length - 1);
