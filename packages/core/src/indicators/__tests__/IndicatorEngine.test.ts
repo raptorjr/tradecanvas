@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { IndicatorPlugin, IndicatorValue, OHLCBar } from '@tradecanvas/commons';
+import type { IndicatorPlugin, IndicatorValue, OHLCBar, ViewportState } from '@tradecanvas/commons';
 import { indicatorSource } from '@tradecanvas/commons';
 import { IndicatorEngine } from '../IndicatorEngine.js';
 import { registerBuiltInIndicators } from '../registry.js';
@@ -431,5 +431,37 @@ describe('IndicatorEngine.recalculateFrom a corrected bar in the middle', () => 
     for (const key of Object.keys(ids) as (keyof typeof ids)[]) {
       expect(same(live, ids[key]), key).toBe(same(oracle, fresh[key]));
     }
+  });
+});
+
+
+describe('indicator background rectangles', () => {
+  it('clips to the price pane, follows visibility and intervals, and stays independent of value ranges', () => {
+    const engine = new IndicatorEngine();
+    const vp = { chartRect: { x: 10, y: 20, width: 100, height: 80 } } as ViewportState;
+    const plugin: IndicatorPlugin = {
+      descriptor: { id: 'shade', name: 'Shade', placement: 'overlay', defaultConfig: {}, plots: [] },
+      calculate: () => ({ values: new Map() }),
+      backgroundRects: (_output, _viewport, style) => [
+        { x: 0, y: 0, width: 60, height: 200, color: style.colors[0], alpha: 0.1 },
+        { x: 200, y: 20, width: 20, height: 20, color: '#000000', alpha: 1 },
+      ],
+      render() {},
+    };
+    engine.register(plugin);
+    const id = engine.addIndicator('shade', {}, bars(5));
+    const rect = engine.backgroundRects(vp);
+    expect(rect).toEqual([{ x: 10, y: 20, width: 50, height: 80, color: engine.getIndicatorStyle(id)!.colors[0], alpha: 0.1 }]);
+    expect(engine.getOverlayPriceRange(0, 4)).toBeNull();
+    engine.setVisible(id, false);
+    expect(engine.backgroundRects(vp)).toEqual([]);
+    engine.setVisible(id, true);
+    engine.setTimeframe('1h');
+    engine.setIntervals(id, { hours: false });
+    expect(engine.backgroundRects(vp)).toEqual([]);
+    engine.setTimeframe('5m');
+    expect(engine.backgroundRects(vp)).toEqual(rect);
+    engine.removeIndicator(id);
+    expect(engine.backgroundRects(vp)).toEqual([]);
   });
 });
