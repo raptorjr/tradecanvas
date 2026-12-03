@@ -173,19 +173,29 @@ describe('a price fed by hand, what goes with it', () => {
     expect(lineAt()).toBe(130);
   });
 
-  it('measures a new bar’s tag from the close before it, as a stream does', () => {
-    chart.updateLastBar(bar(59, 98));
-    expect(tagColour()).toBe(DARK_THEME.candleDown); // 98 against the 100 before it
-    // The next bar opens where this one closed: level.
-    chart.appendBar(bar(60, 98));
-    expect(tagColour()).toBe(DARK_THEME.candleUp);
-    chart.updateLastBar(bar(60, 97));
+  it('keeps the price tag aligned with the forming OHLC candle, not its last tick or preceding close', () => {
+    const forming = (i: number, open: number, close: number): OHLCBar =>
+      ({ ...bar(i, close), open, high: Math.max(open, close) + 1, low: Math.min(open, close) - 1 });
+    chart.setData([forming(58, 110, 108), forming(59, 100, 105)]);
+    expect(tagColour()).toBe(DARK_THEME.candleUp); // lower than the preceding close, but green
+    chart.updateLastBar(forming(59, 100, 103));
+    expect(tagColour()).toBe(DARK_THEME.candleUp); // falling tick, still green
+    chart.updateLastBar(forming(59, 100, 97));
     expect(tagColour()).toBe(DARK_THEME.candleDown);
-    chart.appendBars([bar(61, 99), bar(62, 97)]);
-    expect(tagColour()).toBe(DARK_THEME.candleDown); // 97 against 99
-    chart.updateLastBar(bar(62, 98));
-    chart.appendBars([bar(63, 98)]);
-    expect(tagColour()).toBe(DARK_THEME.candleUp);
+    chart.updateLastBar(forming(59, 100, 99));
+    expect(tagColour()).toBe(DARK_THEME.candleDown); // rising tick, still red
+    chart.appendBar(forming(60, 95, 98));
+    expect(tagColour()).toBe(DARK_THEME.candleUp); // gap down, green candle
+    chart.appendBars([forming(61, 98, 102), forming(62, 110, 107)]);
+    expect(tagColour()).toBe(DARK_THEME.candleDown); // gap up, red candle
+    chart.updateLastBarFromTick({ price: 109, time: T0 + 62 * HOUR + 1000 });
+    expect(tagColour()).toBe(DARK_THEME.candleDown);
+    chart.updateLastBarFromTick({ price: 110, time: T0 + 62 * HOUR + 2000 });
+    expect(tagColour()).toBe(DARK_THEME.candleUp); // level, like the candle renderer
+    chart.setData([forming(58, 110, 108), forming(59, 100, 105)]);
+    expect(tagColour()).toBe(DARK_THEME.candleUp); // rewind / resample
+    chart.updateBar(forming(59, 110, 105)); // same close, corrected open
+    expect(tagColour()).toBe(DARK_THEME.candleDown);
   });
 
   it('leaves out a bar the chart turns down: no alert, no price, no dataUpdate', () => {
