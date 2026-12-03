@@ -1,5 +1,6 @@
 import type {
   IndicatorPlugin,
+  IndicatorBackgroundRect,
   IndicatorConfig,
   IndicatorOutput,
   IndicatorDescriptor,
@@ -461,6 +462,26 @@ export class IndicatorEngine {
   /** Drop what runs in the worker without computing it, and stop using it (the chart is going). */
   stopWorker(): void {
     this.worker.stop();
+  }
+
+  /** Visible price-pane indicator shading, clipped to the plot for either renderer. */
+  backgroundRects(viewport: ViewportState): IndicatorBackgroundRect[] {
+    this.runPending();
+    const plot = viewport.chartRect;
+    const rects: IndicatorBackgroundRect[] = [];
+    for (const instance of this.instances.values()) {
+      if (!instance.output || !isShown(instance) || !instance.plugin.backgroundRects ||
+          instance.plugin.descriptor.placement !== 'overlay' || instance.config.pane) continue;
+      for (const rect of instance.plugin.backgroundRects(instance.output, viewport, instance.style, { theme: this.theme })) {
+        if (![rect.x, rect.y, rect.width, rect.height, rect.alpha].every(Number.isFinite) || rect.alpha <= 0 ||
+            rect.width <= 0 || rect.height <= 0 || typeof rect.color !== 'string') continue;
+        const x = Math.max(plot.x, rect.x), y = Math.max(plot.y, rect.y);
+        const right = Math.min(plot.x + plot.width, rect.x + rect.width);
+        const bottom = Math.min(plot.y + plot.height, rect.y + rect.height);
+        if (right > x && bottom > y) rects.push({ x, y, width: right - x, height: bottom - y, color: rect.color, alpha: Math.min(1, rect.alpha) });
+      }
+    }
+    return rects;
   }
 
   /** Price-pane overlays; those on the left scale draw with `leftViewport` (its range). */
