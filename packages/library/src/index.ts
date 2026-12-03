@@ -33,6 +33,7 @@ export type {
   ChartEventMap,
   IndicatorPlugin,
   IndicatorRenderContext,
+  IndicatorBackgroundRect,
   IndicatorDescriptor,
   IndicatorConfig,
   IndicatorOutput,
