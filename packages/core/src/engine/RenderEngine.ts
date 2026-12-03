@@ -477,7 +477,7 @@ export class RenderEngine {
     const background: GpuBackground | null = ctx.watermark?.isVisible() || underOnBack || gridOn2d ? null : {
       grid: ctx.gridRenderer?.isVisible() ?? false,
       marks: ctx.gridRenderer?.isVisible() ? gridMarks(ctx) : undefined,
-      rects: [...(ctx.sessionShading?.rects(data, viewport, theme) ?? []), ...(ctx.sessionBreaks?.lineRects(viewport, theme, data) ?? [])],
+      rects: [...(ctx.sessionShading?.rects(data, viewport, theme) ?? []), ...(ctx.indicatorEngine?.backgroundRects?.(viewport) ?? []), ...(ctx.sessionBreaks?.lineRects(viewport, theme, data) ?? [])],
     };
     // With a profile, volume goes under it, among the steps under the bars.
     const volume = ctx.volumeRenderer?.isVisible() && !profiles ? { heightRatio: ctx.volumeRenderer.getHeightRatio() } : null;
@@ -528,6 +528,16 @@ export class RenderEngine {
     const { viewport, theme, data } = ctx;
     if (ctx.gridRenderer?.isVisible()) ctx.gridRenderer.render(c, viewport, theme, gridMarks(ctx));
     ctx.sessionShading?.render(c, data, viewport, theme);
+    const rects = ctx.indicatorEngine?.backgroundRects?.(viewport) ?? [];
+    if (rects.length) {
+      c.save();
+      for (const rect of rects) {
+        c.fillStyle = rect.color;
+        c.globalAlpha = rect.alpha;
+        c.fillRect(rect.x, rect.y, rect.width, rect.height);
+      }
+      c.restore();
+    }
     ctx.sessionBreaks?.renderLines(c, viewport, theme, data);
     ctx.watermark?.render(c, viewport, theme);
   }
