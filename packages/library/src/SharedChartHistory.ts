@@ -32,11 +32,14 @@ export interface ChartHistoryView {
 
 export type ChartHistoryStatus = 'loading' | 'ready' | 'error';
 
+// One boundary per DISPLAY candle, not an additional raw-price history.
+interface CandleBoundary { firstTime: number; lastTime: number; endCursor: number }
 interface Entry {
   source: ChartHistorySource;
   timeframe: TimeFrame;
   zone: string | null;
   bars: OHLCBar[];
+  boundaries: CandleBoundary[];
   cursor: number;
   through: number;
   revision: number;
@@ -56,6 +59,7 @@ interface Draft {
   cursor: number;
   lastSourceTime: number;
   patches: OHLCBar[];
+  boundaries: CandleBoundary[];
 }
 const failure = (error: unknown): Error => error instanceof Error ? error : new Error(String(error));
 
@@ -64,8 +68,9 @@ const failure = (error: unknown): Error => error instanceof Error ? error : new 
  * page is visited once per clock update, even when charts request several
  * resolutions. A series is shared by all views of its source/interval/zone.
  * Only complete source bars are used, while the current display candle may
- * still be forming. On rewind, clear the old views before the next read;
- * late requests cannot publish prices from the previous clock.
+ * still be forming. On rewind, synchronously trim unrevealed candles and
+ * rebuild only a partial display candle; late reads cannot publish prices
+ * from the previous clock.
  *
  * Full revealed chart histories are deliberately preserved for indicators.
  * This class owns neither execution, orders nor a clock, and never starts
@@ -131,10 +136,26 @@ export class SharedChartHistory {
     this.clock = through;
     if (rewind) {
       this.generation++;
-      this.entries = [];
-      this.bindings.clear();
-      // Synchronously hide every prior revealed price before awaiting I/O.
-      for (const { chart } of views) chart.setData([]);
+      // Keep the verified prefix for each retained resolution. Never leave
+      // any price derived from a later raw bar visible while reading.
+      for (const entry of this.entries) this.trim(entry, through);
+      for (const view of views) {
+        const {chart,source,timeframe}=view, binding=this.bindings.get(chart);
+        if (!binding) continue;
+        const entry=binding.entry;
+        if (entry.source!==source||entry.timeframe!==timeframe||entry.zone!==(view.zone??null)) {
+          chart.setData([]);
+          this.bindings.delete(chart);
+          continue;
+        }
+        delete binding.error;
+        binding.scroll=false;
+        if (binding.revision!==entry.revision) {
+          chart.setHostReplayViewport(true);
+          try { chart.setData(entry.bars); binding.revision=entry.revision; binding.preserve=true; }
+          catch (err) { binding.error=failure(err); }
+        }
+      }
     }
     const next = new Map<ChartHistoryHost, Binding>();
     for (const view of views) {
@@ -145,7 +166,7 @@ export class SharedChartHistory {
       }
       let entry = this.entries.find(e => e.source === source && e.timeframe === timeframe && e.zone === zone);
       if (!entry) {
-        entry = { source, timeframe, zone, bars: [], cursor: 0, through: -Infinity, revision: 0, lastSourceTime: -Infinity, used: 0 };
+        entry = { source, timeframe, zone, bars: [], boundaries: [], cursor: 0, through: -Infinity, revision: 0, lastSourceTime: -Infinity, used: 0 };
         this.entries.push(entry);
       }
       entry.used = ++this.serial;
@@ -155,7 +176,7 @@ export class SharedChartHistory {
         next.set(chart, previous);
       } else {
         if (previous && previous.entry.source !== source) chart.setData([]);
-        next.set(chart, { entry, revision: -1, preserve: !rewind && !!previous && previous.entry.source === source, scroll: scrollToEnd });
+        next.set(chart, { entry, revision: -1, preserve: !!previous && previous.entry.source === source, scroll: scrollToEnd });
       }
     }
     const changedViews = next.size !== this.bindings.size || [...next].some(([chart,b])=>this.bindings.get(chart)!==b);
@@ -176,6 +197,25 @@ export class SharedChartHistory {
     this.generation++;
     this.entries = [];
     this.bindings.clear();
+  }
+
+  private trim(entry: Entry, through: number): void {
+    delete entry.error;
+    if (entry.through<=through) return;
+    const interval=timeframeToMs(entry.source.baseTimeframe);
+    // Daily sources can have exchange-specific close times; do not infer
+    // completeness from fixed milliseconds for them. Fall back to replay.
+    let lo=0,hi=interval<86400000?entry.boundaries.length:0;
+    while(lo<hi){const mid=Math.floor((lo+hi)/2);if(entry.boundaries[mid].lastTime+interval<=through)lo=mid+1;else hi=mid;}
+    const removed=entry.boundaries[lo];
+    if (!removed && interval<86400000) {entry.through=through;return;}
+    entry.bars.length=lo;entry.boundaries.length=lo;
+    const last=entry.boundaries.at(-1);
+    entry.cursor=last?.endCursor??0;entry.lastSourceTime=last?.lastTime??-Infinity;
+    // If the next known candle starts strictly beyond the cut there is
+    // nothing to reconstruct (including exact raw-resolution rewinds).
+    entry.through=interval<86400000&&removed&&removed.firstTime+interval>through?through:(last?last.lastTime+interval:-Infinity);
+    entry.revision++;
   }
 
   private active(): Set<Entry> { return new Set([...this.bindings.values()].map(b => b.entry)); }
@@ -234,7 +274,7 @@ export class SharedChartHistory {
   }
 
   private async read(source: ChartHistorySource, entries: Entry[], through: number, generation: number): Promise<Draft[] | null> {
-    const drafts: Draft[] = entries.map(entry=>({entry,cursor:entry.cursor,lastSourceTime:entry.lastSourceTime,patches:[]}));
+    const drafts: Draft[] = entries.map(entry=>({entry,cursor:entry.cursor,lastSourceTime:entry.lastSourceTime,patches:[],boundaries:[]}));
     let next=Math.min(...drafts.map(d=>d.cursor)), previous=-Infinity;
     const interval=timeframeToMs(source.baseTimeframe);
     const actual=await source.visit(next,through,(bars,firstIndex)=>{
@@ -269,13 +309,18 @@ export class SharedChartHistory {
     if (last && time<last.time) throw new Error('Nonchronological chart history bucket');
     if (last?.time===time) {
       // Only drafts are mutable. Never modify a committed shared bar.
-      if (!patches.length) patches.push({...last});
+      if (!patches.length) {
+        patches.push({...last});
+        draft.boundaries.push({...entry.boundaries[entry.boundaries.length-1]});
+      }
+      const boundary=draft.boundaries[draft.boundaries.length-1];
+      boundary.lastTime=raw.time;boundary.endCursor=draft.cursor+1;
       const current=patches[patches.length-1];
       current.high=Math.max(current.high,raw.high);
       current.low=Math.min(current.low,raw.low);
       current.close=raw.close;
       current.volume=(current.volume??0)+(raw.volume??0);
-    } else patches.push({...raw,time});
+    } else {patches.push({...raw,time});draft.boundaries.push({firstTime:raw.time,lastTime:raw.time,endCursor:draft.cursor+1});}
   }
 
   private commit(draft: Draft, through: number): void {
@@ -284,9 +329,10 @@ export class SharedChartHistory {
     const replaces=!!last&&patches[0]?.time===last.time;
     // Immutable canonical candle objects can safely be shared by chart stores.
     for (const bar of patches) Object.freeze(bar);
-    if (replaces) entry.bars[entry.bars.length-1]=patches[0];
+    if (replaces) {entry.bars[entry.bars.length-1]=patches[0];entry.boundaries[entry.boundaries.length-1]=draft.boundaries[0];}
     const appended=replaces?patches.slice(1):patches;
     for (const bar of appended) entry.bars.push(bar);
+    for (let i=replaces?1:0;i<draft.boundaries.length;i++) entry.boundaries.push(draft.boundaries[i]);
     entry.cursor=draft.cursor;
     entry.lastSourceTime=draft.lastSourceTime;
     entry.through=through;

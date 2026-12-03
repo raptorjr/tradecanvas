@@ -69,7 +69,9 @@ describe('SharedChartHistory', () => {
     expect(source.visit.mock.calls.at(-1)?.[0]).toBe(41);
     expect(c.data).toEqual(resampleBars(bars.slice(0,80),'1m',{weekStartsOn:1}));
     const rewind=h.sync([b,c],end(3));
-    expect(b.data).toEqual([]);expect(c.data).toEqual([]);
+    expect(b.data).toEqual(bars.slice(0,3));
+    // Only the incomplete 1m bucket is hidden; it must not include future OHLC.
+    expect(c.data).toEqual(resampleBars(bars.slice(0,3),'1m',{weekStartsOn:1}));
     await rewind;
     expect(b.data).toEqual(bars.slice(0,3));
     expect(c.data).toEqual(resampleBars(bars.slice(0,3),'1m',{weekStartsOn:1}));
@@ -106,4 +108,26 @@ describe('SharedChartHistory', () => {
     h.retry();source.visit.mockImplementationOnce(async (_from,_through,accept)=>{accept(bars.slice(0,5),0);return 5;});
     await h.sync([a],end(2));expect(h.status(a.chart)).toBe('error');expect(a.data).toEqual([]);
   });
+});
+
+it('rewind retains the safe prefix, rebuilds only a partial bucket, and never resets an established viewport',async()=>{
+ const source=fixture(),h=new SharedChartHistory(),a=view(source,'1m'),b=view(source,'10s');
+ await h.sync([a,b],end(100));
+ const earlier=a.data[0],rawEarlier=b.data[0];
+ source.visit.mockClear();a.chart.setData.mockClear();b.chart.setData.mockClear();
+ const rewind=h.sync([a,b],end(94));
+ expect(b.data).toEqual(bars.slice(0,94));
+ expect(a.data.length).toBeGreaterThan(1);
+ expect(a.data[0]).toBe(earlier);expect(b.data[0]).toBe(rawEarlier);
+ expect(a.data.every(bar=>bar.time<end(94))).toBe(true);
+ expect(a.chart.setHostReplayViewport).toHaveBeenLastCalledWith(true);
+ await rewind;
+ expect(a.data).toEqual(resampleBars(bars.slice(0,94),'1m',{weekStartsOn:1}));
+ expect(b.data).toEqual(bars.slice(0,94));
+ expect(source.visit.mock.calls.every(call=>call[0]>80)).toBe(true);
+ expect(b.chart.setData).toHaveBeenCalledTimes(1);
+ expect(a.chart.setData.mock.calls.every(call=>call[0].length>0)).toBe(true);
+ await h.sync([a,b],end(99));
+ expect(a.data).toEqual(resampleBars(bars.slice(0,99),'1m',{weekStartsOn:1}));
+ expect(b.data).toEqual(bars.slice(0,99));
 });
