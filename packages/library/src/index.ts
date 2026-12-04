@@ -34,6 +34,7 @@ export type {
   IndicatorPlugin,
   IndicatorRenderContext,
   IndicatorBackgroundRect,
+  IndicatorVolumeBand,
   IndicatorDescriptor,
   IndicatorConfig,
   IndicatorOutput,
