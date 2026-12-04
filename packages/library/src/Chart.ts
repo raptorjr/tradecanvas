@@ -2978,7 +2978,7 @@ export class Chart {
     for (const ind of this.indicatorEngine.getActiveIndicators()) {
       const series = this.indicatorEngine.getOutput(ind.instanceId)?.series;
       if (!series) continue;
-      const name = indicatorChipLabel(ind.id, ind.params, ind.descriptor.defaultConfig, ind.descriptor.shortName);
+      const name = indicatorChipLabel(ind.id, ind.params, ind.descriptor.defaultConfig, ind.descriptor.shortName, ind.descriptor.legendLabel);
       // Marks on some bars (`kind: 'markers'`) are no column: they are not values.
       const plots = ind.descriptor.plots ? valuePlots(ind.descriptor.plots) : Object.keys(series.find((p) => p) ?? {}).map((key) => ({ key, title: key }));
       for (const plot of plots) {
@@ -4740,6 +4740,7 @@ export class Chart {
   private applyTimeZone(): void {
     const tz = this.timeZoneSetting === EXCHANGE_TIME_ZONE ? (this.getExchangeTimeZone() ?? 'UTC') : this.timeZoneSetting;
     this.displayTz = tz;
+    this.indicatorEngine.setDisplayTimeZone(tz);
     this.timeAxis.setTimezoneOffset(tz);
     this.crosshairHandler.setTimezoneOffset(tz);
     this.crosshairTooltip.setTimezoneOffset(tz);
