@@ -112,7 +112,13 @@ describe("an indicator's look by theme", () => {
     const viewport = { visibleRange: { from: 0, to: 9 } } as never;
     engine.renderOverlays(ctx, viewport);
     engine.renderPanel(ctx, paneId, viewport);
-    expect(overlay.render.mock.calls[0][4]).toEqual({ theme: LIGHT_THEME });
-    expect(panel.render.mock.calls[0][4]).toEqual({ theme: LIGHT_THEME });
+    expect(overlay.render.mock.calls[0][4]).toEqual({ theme: LIGHT_THEME, displayTimeZone: null });
+    expect(panel.render.mock.calls[0][4]).toEqual({ theme: LIGHT_THEME, displayTimeZone: null });
+
+    engine.setDisplayTimeZone('Europe/Stockholm');
+    engine.renderOverlays(ctx, viewport);
+    engine.renderPanel(ctx, paneId, viewport);
+    expect(overlay.render.mock.calls[1][4]).toEqual({ theme: LIGHT_THEME, displayTimeZone: 'Europe/Stockholm' });
+    expect(panel.render.mock.calls[1][4]).toEqual({ theme: LIGHT_THEME, displayTimeZone: 'Europe/Stockholm' });
   });
 });
