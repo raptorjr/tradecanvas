@@ -164,6 +164,8 @@ export interface IndicatorDescriptor {
   shortName?: string;
   /** Optional complete legend label for a custom indicator, instead of its numeric input list. */
   legendLabel?: (params: Readonly<Record<string, unknown>>) => string;
+  /** Overlay drawn on its own normalized geometry, not either price scale. */
+  independentScale?: boolean;
   /** What it draws, in drawing order. Without it every output field counts as drawn. */
   plots?: readonly IndicatorPlot[];
   /** Areas shaded between two of its plots, drawn under the plots. */
@@ -327,8 +329,19 @@ export interface IndicatorBackgroundRect {
   alpha: number;
 }
 
+/** Appearance of the chart's optimized volume band, requested by an overlay indicator. */
+export interface IndicatorVolumeBand {
+  heightRatio: number;
+  up: string;
+  down: string;
+  opacity: number;
+  drawBars: boolean;
+}
+
 export interface IndicatorPlugin {
   descriptor: IndicatorDescriptor;
+  /** Request the native OHLCV volume renderer and matching reserved price-pane space. Only the first shown band is used. */
+  volumeBand?(config: IndicatorConfig, style: ResolvedIndicatorStyle): IndicatorVolumeBand | null;
   calculate(data: DataSeries, config: IndicatorConfig): IndicatorOutput;
   /**
    * Optional incremental recompute, used on live ticks and new bars instead
