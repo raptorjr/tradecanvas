@@ -24,7 +24,7 @@ export function shownKeys(instance: IndicatorInstance, pricePane: boolean): read
 
 /** Whether the instance is a price-pane overlay on `scale`. */
 function onPriceScale(instance: IndicatorInstance, scale: OverlayScale): boolean {
-  if (instance.plugin.descriptor.placement !== 'overlay' || instance.config.pane) return false;
+  if (instance.plugin.descriptor.placement !== 'overlay' || instance.plugin.descriptor.independentScale || instance.config.pane) return false;
   // Overlays on the left scale have a range of their own.
   return (instance.config.scale === 'left') === (scale === 'left');
 }
