@@ -1,5 +1,5 @@
 import type { GridMarks } from '../axis/gridLines.js';
-import type { ChartOptions, DataSeries, Rect, Theme, ViewportState } from '@tradecanvas/commons';
+import type { ChartOptions, DataSeries, IndicatorVolumeBand, Rect, Theme, ViewportState } from '@tradecanvas/commons';
 
 /** Which renderer draws the chart: Canvas 2D, WebGL, or WebGL where it's fast and Canvas 2D otherwise. */
 export type RendererMode = NonNullable<ChartOptions['renderer']>;
@@ -64,7 +64,7 @@ export interface GpuFrame {
   /** Draw the main series as candles. */
   candles: boolean;
   /** Draw volume, this share of the plot high; null for none. */
-  volume: { heightRatio: number } | null;
+  volume: { heightRatio: number; appearance?: Pick<IndicatorVolumeBand, 'up' | 'down' | 'opacity'> } | null;
   /** Draw the background under the bars; null to leave it to Canvas 2D. */
   background: GpuBackground | null;
   /** Drawing recorded on this renderer's `recorder()`, drawn over the bars. */
