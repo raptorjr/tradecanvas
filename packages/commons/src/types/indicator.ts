@@ -162,6 +162,8 @@ export interface IndicatorDescriptor {
   defaultConfig: Record<string, unknown>;
   /** Short name for legends ("RSI"); defaults to the id in capitals. */
   shortName?: string;
+  /** Optional complete legend label for a custom indicator, instead of its numeric input list. */
+  legendLabel?: (params: Readonly<Record<string, unknown>>) => string;
   /** What it draws, in drawing order. Without it every output field counts as drawn. */
   plots?: readonly IndicatorPlot[];
   /** Areas shaded between two of its plots, drawn under the plots. */
@@ -377,4 +379,6 @@ export interface IndicatorPlugin {
 /** What an indicator's `render` is given besides its values: the chart's theme. */
 export interface IndicatorRenderContext {
   theme: Theme;
+  /** Display time zone, with exchange resolved; null means browser local time. Numeric offsets are minutes east of UTC. */
+  displayTimeZone?: string | number | null;
 }
