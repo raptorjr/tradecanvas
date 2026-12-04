@@ -465,3 +465,19 @@ describe('indicator background rectangles', () => {
     expect(engine.backgroundRects(vp)).toEqual([]);
   });
 });
+
+it('passes the effective display zone to both rendering hooks without changing the exchange study zone', () => {
+  const engine = new IndicatorEngine();
+  const background = vi.fn(() => []);
+  const render = vi.fn();
+  engine.register({ ...fakeOverlayPlugin('display-zone'), backgroundRects: background, render });
+  engine.addIndicator('display-zone', {}, bars(5));
+  const vp = { chartRect: { x: 0, y: 0, width: 100, height: 100 } } as ViewportState;
+  for (const zone of ['Europe/Stockholm', -300, null]) {
+    engine.setDisplayTimeZone(zone);
+    engine.backgroundRects(vp);
+    engine.overlayDraws(vp)[0]({} as CanvasRenderingContext2D);
+    expect(background).toHaveBeenLastCalledWith(expect.anything(), vp, expect.anything(), expect.objectContaining({ displayTimeZone: zone }));
+    expect(render).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), vp, expect.anything(), expect.objectContaining({ displayTimeZone: zone }));
+  }
+});
