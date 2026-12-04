@@ -164,6 +164,10 @@ export interface IndicatorDescriptor {
   shortName?: string;
   /** Optional complete legend label for a custom indicator, instead of its numeric input list. */
   legendLabel?: (params: Readonly<Record<string, unknown>>) => string;
+  /** Optional point read directly from the revealed bars for a memory-efficient legend. */
+  legendPoint?: (data: Readonly<DataSeries>, index: number, params: Readonly<Record<string, unknown>>) => IndicatorValue | null;
+  /** Display plot values as compact volume rather than price or ordinary study values. */
+  legendValueFormat?: 'volume';
   /** Overlay drawn on its own normalized geometry, not either price scale. */
   independentScale?: boolean;
   /** What it draws, in drawing order. Without it every output field counts as drawn. */

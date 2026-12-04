@@ -5,7 +5,7 @@ import { indicatorPointAt, legendValues } from './legendValues.js';
 import { compareLegendRows } from './compareLegend.js';
 import { coarsePointer } from './formControls.js';
 import { pickHostItem, withHostItems } from './hostMenus.js';
-import { CHART_SPACING, type ChartDensity } from '@tradecanvas/commons';
+import { CHART_SPACING, formatVolumeLoc, type ChartDensity } from '@tradecanvas/commons';
 import { SYMBOL_INDICATOR_IDS } from '@tradecanvas/core';
 import type { ChartWidget } from './ChartWidget.js';
 
@@ -152,7 +152,9 @@ export class WidgetLegendView {
     const indicators: IndicatorLegendRow[] = this.host.chart.getActiveIndicators().map((ind) => {
       const pane = panes.get(ind.instanceId) ?? null;
       // The values drawn: a recompute in the indicator worker is not finished here on each move.
-      const point = indicatorPointAt(this.host.chart.getIndicatorOutput(ind.instanceId, { drawn: true })?.series, hover);
+      const point = ind.descriptor.legendPoint
+        ? this.host.chart.getIndicatorLegendPoint(ind.instanceId, hover)
+        : indicatorPointAt(this.host.chart.getIndicatorOutput(ind.instanceId, { drawn: true })?.series, hover);
       const style = this.host.chart.getIndicatorStyle(ind.instanceId);
       // Not drawn on this chart type (another symbol read by time, on bricks) or interval: no values to read off it.
       const offChartType = ind.visible && ind.offChartType === true;
@@ -165,7 +167,8 @@ export class WidgetLegendView {
         offInterval,
         offChartType,
         values: values.map((v) => ({
-          text: this.host.indicatorValueText(v.value, pane === null && readsChartPrices(ind), locale),
+          text: ind.descriptor.legendValueFormat === 'volume' ? formatVolumeLoc(v.value, locale)
+            : this.host.indicatorValueText(v.value, pane === null && !ind.descriptor.independentScale && readsChartPrices(ind), locale),
           color: v.color,
         })),
         pane: pane

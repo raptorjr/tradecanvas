@@ -60,7 +60,7 @@ export interface IndicatorSettingsCallbacks {
   onIntervals?: (instanceId: string, intervals: IndicatorIntervals | null) => void;
   /** "Save as default" in the Defaults menu. */
   onSaveDefault?: (indicatorId: string, saved: IndicatorDefault) => void;
-  onClose: () => void;
+  onClose: (keep: boolean) => void;
 }
 
 type Tab = 'inputs' | 'style' | 'visibility';
@@ -258,7 +258,7 @@ export class WidgetIndicatorSettings {
     this.target = null;
     this.menu?.close();
     this.backdrop.hidden = true;
-    this.callbacks.onClose();
+    this.callbacks.onClose(keep);
     // Back to where the dialog was opened from (a legend row, the object tree).
     if (this.returnFocus?.isConnected) this.returnFocus.focus();
     this.returnFocus = null;
