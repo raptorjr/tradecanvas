@@ -103,7 +103,7 @@ export class IndicatorPanes {
   moveHost(instanceId: string, target: PaneTarget): string | null | undefined {
     const config = this.members.getIndicatorConfig(instanceId);
     const descriptor = this.members.getIndicatorDescriptor(instanceId);
-    if (!config || !descriptor) return undefined;
+    if (!config || !descriptor || descriptor.independentScale) return undefined;
     // An overlay computed from another indicator's line stays with that line.
     const name = sourceParam(descriptor);
     if (descriptor.placement === 'overlay' && name && parseIndicatorSource(config.params[name])) return undefined;
