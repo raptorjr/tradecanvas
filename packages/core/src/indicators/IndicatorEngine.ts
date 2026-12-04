@@ -116,7 +116,7 @@ export class IndicatorEngine {
       params: { ...plugin.descriptor.defaultConfig, ...params } as Record<string, number | string | boolean>,
       visible: true,
     };
-    if (options.pane && this.canHost(options.pane)) config.pane = options.pane;
+    if (options.pane && !plugin.descriptor.independentScale && this.canHost(options.pane)) config.pane = options.pane;
     if (options.scale === 'left' && plugin.descriptor.placement === 'overlay' && !plugin.descriptor.independentScale && !config.pane) config.scale = 'left';
     if (this.exchangeTimeZone) config.exchangeTimeZone = this.exchangeTimeZone;
 
