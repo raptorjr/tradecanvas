@@ -465,3 +465,46 @@ describe('indicator background rectangles', () => {
     expect(engine.backgroundRects(vp)).toEqual([]);
   });
 });
+
+it('passes the effective display zone to both rendering hooks without changing the exchange study zone', () => {
+  const engine = new IndicatorEngine();
+  const background = vi.fn(() => []);
+  const render = vi.fn();
+  engine.register({ ...fakeOverlayPlugin('display-zone'), backgroundRects: background, render });
+  engine.addIndicator('display-zone', {}, bars(5));
+  const vp = { chartRect: { x: 0, y: 0, width: 100, height: 100 } } as ViewportState;
+  for (const zone of ['Europe/Stockholm', -300, null]) {
+    engine.setDisplayTimeZone(zone);
+    engine.backgroundRects(vp);
+    engine.overlayDraws(vp)[0]({} as CanvasRenderingContext2D);
+    expect(background).toHaveBeenLastCalledWith(expect.anything(), vp, expect.anything(), expect.objectContaining({ displayTimeZone: zone }));
+    expect(render).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), vp, expect.anything(), expect.objectContaining({ displayTimeZone: zone }));
+  }
+});
+
+it('uses a visible indicator volume band without feeding volume values into the price axis', () => {
+  const engine = new IndicatorEngine();
+  const plugin = fakeOverlayPlugin('volume-band');
+  engine.register({
+    ...plugin,
+    descriptor: { ...plugin.descriptor, independentScale: true, plots: [{ key: 'value', title: 'Volume', color: 0, kind: 'histogram' }] },
+    volumeBand: (_config, style) => style.plots?.value?.visible === false ? null : ({ heightRatio: 0.2, up: '#00ff00', down: '#ff0000', opacity: 0.4, drawBars: true }),
+  });
+  const id = engine.addIndicator('volume-band', {}, bars(10));
+  expect(engine.getVolumeBand()).toEqual({ heightRatio: 0.2, up: '#00ff00', down: '#ff0000', opacity: 0.4, drawBars: true });
+  expect(engine.getOverlayPriceRange(0, 9)).toBeNull();
+  expect(engine.getLatestOverlayValues()).toEqual([]);
+  expect(engine.setScale(id, 'left')).toBe(false);
+  engine.setVisible(id, false);
+  expect(engine.getVolumeBand()).toBeNull();
+  engine.setVisible(id, true);
+  engine.setTimeframe('1h');
+  engine.setIntervals(id, { hours: false });
+  expect(engine.getVolumeBand()).toBeNull();
+  engine.setTimeframe('5m');
+  expect(engine.getVolumeBand()?.heightRatio).toBe(0.2);
+  engine.updateIndicatorStyle(id, { plots: { value: { visible: false } } });
+  expect(engine.getVolumeBand()).toBeNull();
+  engine.removeIndicator(id);
+  expect(engine.getVolumeBand()).toBeNull();
+});

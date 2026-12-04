@@ -312,6 +312,7 @@ export class Chart {
   /** Undoes the page listeners `watchVisibility` set. */
   private stopWatchingVisibility: (() => void) | null = null;
   private volumeRenderer: VolumeRenderer;
+  private indicatorVolumeRenderer: VolumeRenderer;
   private volumeProfile: VolumeProfileRenderer;
   private marketProfile: MarketProfileRenderer;
   private depthHeatmap: DepthHeatmapRenderer;
@@ -747,6 +748,7 @@ export class Chart {
     this.watermark = new Watermark();
     if (options.watermark) this.watermark.setConfig(options.watermark);
     this.volumeRenderer = new VolumeRenderer();
+    this.indicatorVolumeRenderer = new VolumeRenderer();
     this.volumeProfile = new VolumeProfileRenderer();
     this.marketProfile = new MarketProfileRenderer();
     this.depthHeatmap = new DepthHeatmapRenderer();
@@ -2978,7 +2980,7 @@ export class Chart {
     for (const ind of this.indicatorEngine.getActiveIndicators()) {
       const series = this.indicatorEngine.getOutput(ind.instanceId)?.series;
       if (!series) continue;
-      const name = indicatorChipLabel(ind.id, ind.params, ind.descriptor.defaultConfig, ind.descriptor.shortName);
+      const name = indicatorChipLabel(ind.id, ind.params, ind.descriptor.defaultConfig, ind.descriptor.shortName, ind.descriptor.legendLabel);
       // Marks on some bars (`kind: 'markers'`) are no column: they are not values.
       const plots = ind.descriptor.plots ? valuePlots(ind.descriptor.plots) : Object.keys(series.find((p) => p) ?? {}).map((key) => ({ key, title: key }));
       for (const plot of plots) {
@@ -3122,7 +3124,8 @@ export class Chart {
     const { plots, ...rest } = style;
     const read = plots !== undefined ? readIndicatorPlotStyles(plots) : undefined;
     this.indicatorEngine.updateIndicatorStyle(instanceId, { ...rest, ...(read ? { plots: read } : {}) });
-    this.engine.requestRender();
+    if (this.indicatorEngine.getIndicatorDescriptor(instanceId)?.independentScale) this.updateViewportAndRender();
+    else this.engine.requestRender();
     this.markStateChanged();
     this.eventBus.emit('indicatorChange', { instanceId, change: 'style' });
   }
@@ -4740,6 +4743,7 @@ export class Chart {
   private applyTimeZone(): void {
     const tz = this.timeZoneSetting === EXCHANGE_TIME_ZONE ? (this.getExchangeTimeZone() ?? 'UTC') : this.timeZoneSetting;
     this.displayTz = tz;
+    this.indicatorEngine.setDisplayTimeZone(tz);
     this.timeAxis.setTimezoneOffset(tz);
     this.crosshairHandler.setTimezoneOffset(tz);
     this.crosshairTooltip.setTimezoneOffset(tz);
@@ -6663,13 +6667,26 @@ export class Chart {
     return displayData;
   }
 
+  /** Indicators may own the native volume renderer without enabling the legacy chart setting. */
+  private activeVolumeRenderer(): VolumeRenderer | null {
+    const band = this.features.indicators ? this.indicatorEngine.getVolumeBand() : null;
+    if (band) {
+      this.indicatorVolumeRenderer.setHeightRatio(band.heightRatio);
+      this.indicatorVolumeRenderer.setVisible(band.drawBars);
+      this.indicatorVolumeRenderer.setAppearance({ up: band.up, down: band.down, opacity: band.opacity });
+      return this.indicatorVolumeRenderer;
+    }
+    return this.features.volume && this.volumeRenderer.isVisible() ? this.volumeRenderer : null;
+  }
+
   /** Fit the price scale to the bars on view and what else is on it: see `PriceFit.fit`. */
   private fitPriceScale(displayData: DataSeries, vs: ViewportState): void {
+    const volume = this.activeVolumeRenderer();
     this.priceFit.fit(this.viewport, displayData, vs, {
       overlayRange: (from, to) => this.indicatorEngine.getOverlayPriceRange(from, to),
       compareRange: (data, state) => (this.features.compareSymbols && this.comparesDrawn() ? this.compareRenderer.getPriceRange(data, state) : null),
       volumeRatio: (data, from, to) =>
-        (this.features.volume && this.volumeRenderer.isVisible() && hasVolume(data, from, to) ? this.volumeRenderer.getHeightRatio() : null),
+        (volume && hasVolume(data, from, to) ? volume.getHeightRatio() : null),
     });
   }
 
@@ -6901,7 +6918,7 @@ export class Chart {
       depthOverlay: (this.features.trading || this.features.depth) && !this.replaySession ? this.depthLayer : null,
       currentPriceLine: this.currentPriceLine,
       chartLegend: this.features.legend ? this.chartLegend : null,
-      volumeRenderer: this.features.volume ? this.volumeRenderer : null,
+      volumeRenderer: this.activeVolumeRenderer(),
       volumeProfile: this.volumeProfile,
       marketProfile: this.marketProfile,
       depthHeatmap: this.depthHeatmap,

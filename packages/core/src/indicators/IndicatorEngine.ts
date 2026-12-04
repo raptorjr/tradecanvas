@@ -1,6 +1,7 @@
 import type {
   IndicatorPlugin,
   IndicatorBackgroundRect,
+  IndicatorVolumeBand,
   IndicatorConfig,
   IndicatorOutput,
   IndicatorDescriptor,
@@ -53,6 +54,10 @@ export class IndicatorEngine {
   private styleDefaults = new Map<string, IndicatorStyleConfig>();
   /** The theme the chart draws with: what `render` is given, and what a descriptor's `defaultStyle` is read for. */
   private theme: Theme = DARK_THEME;
+  private displayTimeZone: string | number | null = null;
+
+  /** The chart's displayed clock, distinct from exchange-based calculations. */
+  setDisplayTimeZone(zone: string | number | null): void { this.displayTimeZone = zone; }
   /** Instances in computing order (each after the indicators it reads); null = recompute. */
   private order: IndicatorInstance[] | null = null;
   /** A recalculation waiting for the next read (`deferRecalculateFrom`, a change of zone). */
@@ -111,8 +116,8 @@ export class IndicatorEngine {
       params: { ...plugin.descriptor.defaultConfig, ...params } as Record<string, number | string | boolean>,
       visible: true,
     };
-    if (options.pane && this.canHost(options.pane)) config.pane = options.pane;
-    if (options.scale === 'left' && plugin.descriptor.placement === 'overlay' && !config.pane) config.scale = 'left';
+    if (options.pane && !plugin.descriptor.independentScale && this.canHost(options.pane)) config.pane = options.pane;
+    if (options.scale === 'left' && plugin.descriptor.placement === 'overlay' && !plugin.descriptor.independentScale && !config.pane) config.scale = 'left';
     if (this.exchangeTimeZone) config.exchangeTimeZone = this.exchangeTimeZone;
 
     // What the config sets, over the kind's defaults (setStyleDefaults), over the descriptor's look for the theme.
@@ -464,6 +469,17 @@ export class IndicatorEngine {
     this.worker.stop();
   }
 
+  /** The first visible native volume band; ordinary price studies are unaffected. */
+  getVolumeBand(): IndicatorVolumeBand | null {
+    for (const instance of this.instances.values()) {
+      if (!isShown(instance) || instance.config.pane || instance.plugin.descriptor.placement !== 'overlay' || !instance.plugin.volumeBand) continue;
+      const band = instance.plugin.volumeBand(instance.config, instance.style);
+      if (!band || !Number.isFinite(band.heightRatio) || !Number.isFinite(band.opacity)) continue;
+      return { ...band, heightRatio: Math.max(0.05, Math.min(0.5, band.heightRatio)), opacity: Math.max(0, Math.min(1, band.opacity)) };
+    }
+    return null;
+  }
+
   /** Visible price-pane indicator shading, clipped to the plot for either renderer. */
   backgroundRects(viewport: ViewportState): IndicatorBackgroundRect[] {
     this.runPending();
@@ -472,7 +488,7 @@ export class IndicatorEngine {
     for (const instance of this.instances.values()) {
       if (!instance.output || !isShown(instance) || !instance.plugin.backgroundRects ||
           instance.plugin.descriptor.placement !== 'overlay' || instance.config.pane) continue;
-      for (const rect of instance.plugin.backgroundRects(instance.output, viewport, instance.style, { theme: this.theme })) {
+      for (const rect of instance.plugin.backgroundRects(instance.output, viewport, instance.style, { theme: this.theme, displayTimeZone: this.displayTimeZone })) {
         if (![rect.x, rect.y, rect.width, rect.height, rect.alpha].every(Number.isFinite) || rect.alpha <= 0 ||
             rect.width <= 0 || rect.height <= 0 || typeof rect.color !== 'string') continue;
         const x = Math.max(plot.x, rect.x), y = Math.max(plot.y, rect.y);
@@ -498,7 +514,7 @@ export class IndicatorEngine {
       if (!output || !isShown(instance)) continue;
       if (instance.plugin.descriptor.placement !== 'overlay' || instance.config.pane) continue;
       const vp = instance.config.scale === 'left' ? leftViewport ?? viewport : viewport;
-      draws.push((ctx) => instance.plugin.render(ctx, output, vp, instance.style, { theme: this.theme }));
+      draws.push((ctx) => instance.plugin.render(ctx, output, vp, instance.style, { theme: this.theme, displayTimeZone: this.displayTimeZone }));
     }
     return draws;
   }
@@ -514,7 +530,7 @@ export class IndicatorEngine {
    */
   setScale(instanceId: string, scale: OverlayScale): boolean {
     const instance = this.instances.get(instanceId);
-    if (!instance || instance.plugin.descriptor.placement !== 'overlay' || instance.config.pane) return false;
+    if (!instance || instance.plugin.descriptor.placement !== 'overlay' || instance.plugin.descriptor.independentScale || instance.config.pane) return false;
     if (scale === 'left') instance.config.scale = 'left';
     else delete instance.config.scale;
     return true;
@@ -528,7 +544,7 @@ export class IndicatorEngine {
     this.runPending();
     const instance = this.instances.get(instanceId);
     if (!instance?.output || !isShown(instance)) return;
-    instance.plugin.render(ctx, instance.output, viewport, instance.style, { theme: this.theme });
+    instance.plugin.render(ctx, instance.output, viewport, instance.style, { theme: this.theme, displayTimeZone: this.displayTimeZone });
   }
 
   /**

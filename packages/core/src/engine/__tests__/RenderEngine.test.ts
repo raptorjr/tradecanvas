@@ -554,6 +554,18 @@ describe('RenderEngine — a GPU layer under the scene', () => {
     expect(stack(gpu)).toEqual(['gpu', 'scene', 'top']);
   });
 
+  it('passes indicator-specific volume appearance to the optimized GPU renderer', async () => {
+    const { ctx } = await candleContext();
+    const appearance = { up: '#008800', down: '#880000', opacity: 0.4 };
+    ctx.volumeRenderer = { isVisible: () => true, getHeightRatio: () => 0.2, getAppearance: () => appearance, render: vi.fn() } as unknown as RenderContext['volumeRenderer'];
+    const { gpu } = fakeGpu();
+    engine.attachGpu(gpu);
+    engine.setRenderContext(ctx);
+    engine.start();
+    runFrame();
+    expect(gpu.render).toHaveBeenCalledWith(expect.objectContaining({ volume: { heightRatio: 0.2, appearance } }));
+  });
+
   it('gives session shading and break lines to the GPU, and draws no break labels over the bars', async () => {
     const { ctx } = await candleContext();
     const shade = { x: 0, y: 0, width: 50, height: 200, color: 'rgba(0,0,0,0.28)', alpha: 1 };

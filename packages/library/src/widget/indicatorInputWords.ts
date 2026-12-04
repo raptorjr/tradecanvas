@@ -30,7 +30,7 @@ export function choiceLabel(name: string, choice: string | number, t: Translator
 export interface NamedIndicator {
   id: string;
   params: Record<string, unknown>;
-  descriptor: Pick<IndicatorDescriptor, 'defaultConfig' | 'shortName' | 'inputs'>;
+  descriptor: Pick<IndicatorDescriptor, 'defaultConfig' | 'shortName' | 'inputs' | 'legendLabel'>;
 }
 
 /**
@@ -40,7 +40,8 @@ export interface NamedIndicator {
  * ('VWAP', 'VWAP Week'). The CSV column keeps the chip label.
  */
 export function widgetIndicatorLabel(ind: NamedIndicator, t: Translator): string {
-  const { defaultConfig, shortName, inputs } = ind.descriptor;
+  const { defaultConfig, shortName, inputs, legendLabel } = ind.descriptor;
+  if (legendLabel) return indicatorChipLabel(ind.id, ind.params, defaultConfig, shortName, legendLabel);
   const words = Object.entries(inputs ?? {}).flatMap(([name, spec]) => {
     const value = ind.params[name];
     if (!spec.options || (typeof value !== 'string' && typeof value !== 'number') || value === defaultConfig[name]) return [];

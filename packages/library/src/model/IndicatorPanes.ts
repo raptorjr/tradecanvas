@@ -61,11 +61,12 @@ export class IndicatorPanes {
    * or a pane of its own (panels).
    */
   paneFor(
-    descriptor: Pick<IndicatorDescriptor, 'placement' | 'inputs'>,
+    descriptor: Pick<IndicatorDescriptor, 'placement' | 'inputs' | 'independentScale'>,
     params: Readonly<Record<string, unknown>>,
     requested?: string,
     self?: string,
   ): string | null {
+    if (descriptor.independentScale) return null;
     if (requested) return this.hostOf(requested, self);
     if (descriptor.placement !== 'overlay') return null;
     const name = sourceParam(descriptor);
@@ -103,7 +104,7 @@ export class IndicatorPanes {
   moveHost(instanceId: string, target: PaneTarget): string | null | undefined {
     const config = this.members.getIndicatorConfig(instanceId);
     const descriptor = this.members.getIndicatorDescriptor(instanceId);
-    if (!config || !descriptor) return undefined;
+    if (!config || !descriptor || descriptor.independentScale) return undefined;
     // An overlay computed from another indicator's line stays with that line.
     const name = sourceParam(descriptor);
     if (descriptor.placement === 'overlay' && name && parseIndicatorSource(config.params[name])) return undefined;

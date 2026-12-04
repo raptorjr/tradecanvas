@@ -3096,7 +3096,7 @@ export class ChartWidget {
       levels: pane ? this.chart.getIndicatorLevels(instanceId) : undefined,
       defaultLevels: ind.descriptor.levels,
       ownLevels,
-      scale: pane ? undefined : this.chart.getIndicatorScale(instanceId),
+      scale: pane || ind.descriptor.independentScale ? undefined : this.chart.getIndicatorScale(instanceId),
     });
   }
 
