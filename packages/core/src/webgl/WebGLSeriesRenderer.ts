@@ -404,12 +404,18 @@ export class WebGLSeriesRenderer implements GpuRenderer {
     for (let i = from; i <= to; i++) if (data[i].volume > maxVol) maxVol = data[i].volume;
     if (maxVol === 0) return;
     const { chartRect } = viewport;
-    const colors = resolveVolumeColors(theme);
+    const appearance = frame.volume?.appearance;
+    const colors = appearance ?? resolveVolumeColors(theme);
+    const opacity = appearance?.opacity ?? 1;
+    const volumeColor = (color: string): RGBA => {
+      const [r, g, b, a] = parseColor(color);
+      return premultiplied([r, g, b, a * opacity]);
+    };
     const p = this.use(dense ? this.volumeColumns : this.volumeBars, frame);
     this.float(p, 'u_volBottom', chartRect.y + chartRect.height);
     this.float(p, 'u_volScale', (chartRect.height * (frame.volume?.heightRatio ?? 0.15)) / maxVol);
-    this.vec4(p, 'u_volUp', premultiplied(parseColor(colors.up)));
-    this.vec4(p, 'u_volDown', premultiplied(parseColor(colors.down)));
+    this.vec4(p, 'u_volUp', volumeColor(colors.up));
+    this.vec4(p, 'u_volDown', volumeColor(colors.down));
     if (dense) {
       this.bindColumns(p);
       this.gl.drawArraysInstanced(this.gl.TRIANGLES, 0, 6, columns);
