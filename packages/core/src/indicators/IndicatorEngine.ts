@@ -1,6 +1,7 @@
 import type {
   IndicatorPlugin,
   IndicatorBackgroundRect,
+  IndicatorVolumeBand,
   IndicatorConfig,
   IndicatorOutput,
   IndicatorDescriptor,
@@ -116,7 +117,7 @@ export class IndicatorEngine {
       visible: true,
     };
     if (options.pane && this.canHost(options.pane)) config.pane = options.pane;
-    if (options.scale === 'left' && plugin.descriptor.placement === 'overlay' && !config.pane) config.scale = 'left';
+    if (options.scale === 'left' && plugin.descriptor.placement === 'overlay' && !plugin.descriptor.independentScale && !config.pane) config.scale = 'left';
     if (this.exchangeTimeZone) config.exchangeTimeZone = this.exchangeTimeZone;
 
     // What the config sets, over the kind's defaults (setStyleDefaults), over the descriptor's look for the theme.
@@ -468,6 +469,17 @@ export class IndicatorEngine {
     this.worker.stop();
   }
 
+  /** The first visible native volume band; ordinary price studies are unaffected. */
+  getVolumeBand(): IndicatorVolumeBand | null {
+    for (const instance of this.instances.values()) {
+      if (!isShown(instance) || instance.config.pane || instance.plugin.descriptor.placement !== 'overlay' || !instance.plugin.volumeBand) continue;
+      const band = instance.plugin.volumeBand(instance.config, instance.style);
+      if (!band || !Number.isFinite(band.heightRatio) || !Number.isFinite(band.opacity)) continue;
+      return { ...band, heightRatio: Math.max(0.05, Math.min(0.5, band.heightRatio)), opacity: Math.max(0, Math.min(1, band.opacity)) };
+    }
+    return null;
+  }
+
   /** Visible price-pane indicator shading, clipped to the plot for either renderer. */
   backgroundRects(viewport: ViewportState): IndicatorBackgroundRect[] {
     this.runPending();
@@ -518,7 +530,7 @@ export class IndicatorEngine {
    */
   setScale(instanceId: string, scale: OverlayScale): boolean {
     const instance = this.instances.get(instanceId);
-    if (!instance || instance.plugin.descriptor.placement !== 'overlay' || instance.config.pane) return false;
+    if (!instance || instance.plugin.descriptor.placement !== 'overlay' || instance.plugin.descriptor.independentScale || instance.config.pane) return false;
     if (scale === 'left') instance.config.scale = 'left';
     else delete instance.config.scale;
     return true;
