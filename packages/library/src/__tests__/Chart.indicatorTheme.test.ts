@@ -59,6 +59,56 @@ afterEach(() => {
 });
 
 describe("a custom indicator's colours by theme", () => {
+  it('applies host preferences without changing local visibility or instance identity', () => {
+    const chart = makeChart('dark');
+    const id = chart.addIndicator('tdk-turn')!;
+    chart.setIndicatorVisible(id, false);
+    chart.updateIndicatorStyle(id, { colors: ['#ff0000'], plots: { value: { visible: false } } });
+    chart.applyIndicatorPreferences(id, { params: {}, style: {}, intervals: { minutes: false } });
+    expect(chart.getActiveIndicators()[0].instanceId).toBe(id);
+    expect(chart.getActiveIndicators()[0].visible).toBe(false);
+    expect(chart.getIndicatorStyle(id)?.colors).toEqual(DARK_COLORS);
+    expect(chart.getIndicatorStyle(id)?.plots).toBeUndefined();
+    expect(chart.getIndicatorIntervals(id)).toEqual({ minutes: false });
+    chart.setTheme('light');
+    expect(chart.getIndicatorStyle(id)?.colors).toEqual(LIGHT_COLORS);
+    chart.destroy();
+  });
+
+  it('reports a confirmed edit only after the dialog closes', () => {
+    const chart = makeChart('dark');
+    const id = chart.addIndicator('tdk-turn')!;
+    const events: string[] = [];
+    chart.on('indicatorChange', (e) => events.push(e.payload.change));
+    chart.beginIndicatorEdit(id);
+    chart.updateIndicatorStyle(id, { colors: ['#00ff00'] });
+    expect(events).not.toContain('settingsCommitted');
+    chart.endIndicatorEdit();
+    expect(events).toContain('settingsCommitted');
+    events.length = 0;
+    chart.beginIndicatorEdit(id);
+    chart.endIndicatorEdit(false);
+    expect(events).toContain('settingsCancelled');
+    expect(events).not.toContain('settingsCommitted');
+    chart.destroy();
+  });
+
+  it('reads a custom direct legend point from hovered or latest bars without an output series', () => {
+    const host = sizedHost();
+    hosts.push(host);
+    const plugin: IndicatorPlugin = {
+      ...turnPlugin,
+      descriptor: { ...turnPlugin.descriptor, legendPoint: (data, i) => ({ value: data[i].volume }) },
+      calculate: () => ({ values: new Map() }),
+    };
+    const chart = new Chart(host, { chartType: 'candlestick', plugins: [{ kind: 'indicator', plugin }] });
+    chart.setData(bars(3).map((b, i) => ({ ...b, volume: i + 1 })));
+    const id = chart.addIndicator('tdk-turn')!;
+    expect(chart.getIndicatorLegendPoint(id, 1)).toEqual({ value: 2 });
+    expect(chart.getIndicatorLegendPoint(id, null)).toEqual({ value: 3 });
+    chart.destroy();
+  });
+
   it('changes colour with the theme', () => {
     const chart = makeChart('dark');
     const id = chart.addIndicator('tdk-turn')!;

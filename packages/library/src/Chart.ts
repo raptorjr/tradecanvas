@@ -274,6 +274,7 @@ export class Chart {
    * the layout again doesn't drop them.
    */
   private unrestoredIndicators: import('@tradecanvas/core').SnapshotIndicator[] = [];
+  private indicatorEditSnapshot: SnapshotIndicator | null = null;
   /** Alerts of deleted drawings, put back if an undo brings the drawing back (none before the alerts are made). */
   private drawingAlerts: DrawingAlertStash | null = null;
   /** The zoom-area tool is waiting for its box. */
@@ -6127,6 +6128,41 @@ export class Chart {
     moveAlertsToHeirs(this.alertManager, before, added, (id) => this.indicatorEngine.getIndicatorConfig(id)?.id);
   }
 
+  /** Read an indicator's optional direct legend point at the hovered or latest revealed bar. */
+  getIndicatorLegendPoint(instanceId: string, index: number | null): import('@tradecanvas/commons').IndicatorValue | null {
+    const descriptor = this.indicatorEngine.getIndicatorDescriptor(instanceId);
+    const config = this.indicatorEngine.getIndicatorConfig(instanceId);
+    if (!descriptor?.legendPoint || !config) return null;
+    const data = this.indicatorBars();
+    if (!data.length) return null;
+    const at = index === null ? data.length - 1 : Math.max(0, Math.min(index, data.length - 1));
+    return descriptor.legendPoint(data, at, config.params);
+  }
+
+  /** Apply host-owned inputs, style and intervals without changing presence, visibility, pane or undo history. */
+  applyIndicatorPreferences(instanceId: string, preferences: Pick<SnapshotIndicator, 'params' | 'style' | 'intervals'>): void {
+    const current = this.getIndicatorSetup().find((ind) => ind.instanceId === instanceId);
+    if (!current) return;
+    const style = preferences.style ?? {};
+    const intervals = preferences.intervals ?? undefined;
+    const changed: Record<string, number | string | boolean> = {};
+    for (const [key, value] of Object.entries(preferences.params)) {
+      if ((typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') && current.params[key] !== value) changed[key] = value;
+    }
+    const looksChanged = JSON.stringify(current.style ?? {}) !== JSON.stringify(style);
+    const intervalsChanged = JSON.stringify(current.intervals ?? null) !== JSON.stringify(intervals ?? null);
+    if (!Object.keys(changed).length && !looksChanged && !intervalsChanged) return;
+    this.indicatorHistory.quietly(() => {
+      if (Object.keys(changed).length) this.updateIndicatorNow(instanceId, changed);
+      if (looksChanged || intervalsChanged) {
+        this.restoreLooks(instanceId, { ...current, style, intervals });
+        this.updateViewportAndRender();
+        this.markStateChanged();
+        this.eventBus.emit('indicatorChange', { instanceId, change: 'style' });
+      }
+    });
+  }
+
   /**
    * Start an edit of one indicator, as its settings dialog does: its changes
    * until `endIndicatorEdit` are one undo step, and none when they end where
@@ -6134,11 +6170,19 @@ export class Chart {
    */
   beginIndicatorEdit(instanceId: string): void {
     this.indicatorHistory.begin(instanceId);
+    this.indicatorEditSnapshot = this.getIndicatorSetup().find((ind) => ind.instanceId === instanceId) ?? null;
   }
 
-  /** End the edit `beginIndicatorEdit` started, as one undo step when anything changed. */
-  endIndicatorEdit(): void {
+  /** End the edit `beginIndicatorEdit` started; notify hosts of confirmed settings, not live previews. */
+  endIndicatorEdit(keep = true): void {
+    const before = this.indicatorEditSnapshot;
+    this.indicatorEditSnapshot = null;
     this.indicatorHistory.end();
+    if (!before) return;
+    const after = this.getIndicatorSetup().find((ind) => ind.instanceId === before.instanceId);
+    if (!after) return;
+    if (!keep) this.eventBus.emit('indicatorChange', { instanceId: before.instanceId, change: 'settingsCancelled' });
+    else if (JSON.stringify(before) !== JSON.stringify(after)) this.eventBus.emit('indicatorChange', { instanceId: before.instanceId, change: 'settingsCommitted' });
   }
 
   /** Undo or redo an indicator step: the indicators as they were, under their own ids. */

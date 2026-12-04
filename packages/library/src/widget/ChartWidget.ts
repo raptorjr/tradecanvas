@@ -1479,7 +1479,7 @@ export class ChartWidget {
       onIntervals: (instanceId, intervals) => this.chart.setIndicatorIntervals(instanceId, intervals),
       onSaveDefault: (indicatorId, saved) => this.saveIndicatorDefault(indicatorId, saved),
       // Its changes are one undo step, none after a Cancel.
-      onClose: () => this.chart.endIndicatorEdit(),
+      onClose: (keep) => this.chart.endIndicatorEdit(keep),
     }, this.t));
     this.objectTree = new WidgetObjectTree(this.root, {
       onClose: () => this.docking.closePanelByHand('objectTree'),
