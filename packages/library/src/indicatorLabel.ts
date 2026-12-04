@@ -22,7 +22,9 @@ export function indicatorChipLabel(
   params: Record<string, unknown>,
   defaults?: Record<string, unknown>,
   shortName?: string,
+  legendLabel?: (params: Readonly<Record<string, unknown>>) => string,
 ): string {
+  if (legendLabel) return legendLabel(params);
   const order = defaults ? Object.keys(defaults) : Object.keys(params);
   const numbers = order
     .map((k) => params[k])
