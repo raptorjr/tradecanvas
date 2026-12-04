@@ -1524,3 +1524,5 @@ Use `chart.setExecutionHistory(trades, options)` to draw read-only recorded fill
 ### Price-pane background shading
 
 An overlay indicator plugin may implement `backgroundRects(output, viewport, style, context)` to return CSS-pixel rectangles (`x`, `y`, `width`, `height`, `color`, `alpha`) under the price series. The chart clips these to the plot and draws them behind candles in Canvas 2D and WebGL. They follow the indicator's own visibility and interval settings, and do not affect its value scale. Use `render` for labels or other foreground details.
+
+Custom indicator descriptors may also provide `legendLabel(params)` for a complete legend label. Both background and foreground render callbacks receive `context.displayTimeZone`, the effective chart time zone (IANA name, offset minutes or null for browser local time), independently of the exchange's study zone.
