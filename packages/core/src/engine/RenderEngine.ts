@@ -480,7 +480,8 @@ export class RenderEngine {
       rects: [...(ctx.sessionShading?.rects(data, viewport, theme) ?? []), ...(ctx.indicatorEngine?.backgroundRects?.(viewport) ?? []), ...(ctx.sessionBreaks?.lineRects(viewport, theme, data) ?? [])],
     };
     // With a profile, volume goes under it, among the steps under the bars.
-    const volume = ctx.volumeRenderer?.isVisible() && !profiles ? { heightRatio: ctx.volumeRenderer.getHeightRatio() } : null;
+    const appearance = ctx.volumeRenderer?.getAppearance?.();
+    const volume = ctx.volumeRenderer?.isVisible() && !profiles ? { heightRatio: ctx.volumeRenderer.getHeightRatio(), ...(appearance ? { appearance } : {}) } : null;
     const drawn = gpu.render({
       data, viewport, theme,
       // The ratio the canvases are sized for, which may trail the screen's.
