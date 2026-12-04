@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Custom indicators can provide a meaningful legend label instead of numeric inputs and read the chart's displayed time zone when rendering, without altering exchange-based studies.
+
 - Custom price-pane indicator plugins can return clipped background rectangles behind candles on both Canvas 2D and WebGL. Native indicator styles and interval visibility govern the shading.
 
 - Price-axis last-price line and tag follow the currently forming candle's open for host-provided OHLC bars and historical replay, including history replacement, batched updates and corrections. A price moving against the last tick does not change the candle's direction.
