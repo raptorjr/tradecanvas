@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Custom indicators can request the optimized native OHLCV volume band, including its Canvas 2D/WebGL appearance and reserved price-pane space. An independent-scale overlay does not stretch either price axis.
+
 - Custom indicators can provide a meaningful legend label instead of numeric inputs and read the chart's displayed time zone when rendering, without altering exchange-based studies.
 
 - Custom price-pane indicator plugins can return clipped background rectangles behind candles on both Canvas 2D and WebGL. Native indicator styles and interval visibility govern the shading.
