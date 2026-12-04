@@ -1,4 +1,4 @@
-import type { DataSeries, ViewportState, Theme } from '@tradecanvas/commons';
+import type { DataSeries, ViewportState, Theme, IndicatorVolumeBand } from '@tradecanvas/commons';
 import { PHI, resolveVolumeColors } from '@tradecanvas/commons';
 import { forEachPixelColumn, isDense } from './denseBars.js';
 import { barColumns, inDevicePixels } from './pixelGrid.js';
@@ -15,6 +15,10 @@ export const VOLUME_HEIGHT_RATIO = PHI ** -4.5;
 export class VolumeRenderer {
   private visible = true;
   private heightRatio = VOLUME_HEIGHT_RATIO;
+  private appearance: Pick<IndicatorVolumeBand, 'up' | 'down' | 'opacity'> | null = null;
+
+  setAppearance(appearance: Pick<IndicatorVolumeBand, 'up' | 'down' | 'opacity'> | null): void { this.appearance = appearance; }
+  getAppearance(): Pick<IndicatorVolumeBand, 'up' | 'down' | 'opacity'> | null { return this.appearance; }
 
   setVisible(v: boolean): void { this.visible = v; }
   isVisible(): boolean { return this.visible; }
@@ -65,7 +69,8 @@ export class VolumeRenderer {
         }
       }
 
-      const colors = resolveVolumeColors(theme);
+      const colors = this.appearance ?? resolveVolumeColors(theme);
+      if (this.appearance) ctx.globalAlpha *= this.appearance.opacity;
       ctx.fillStyle = colors.up;
       ctx.fill(up);
       ctx.fillStyle = colors.down;
