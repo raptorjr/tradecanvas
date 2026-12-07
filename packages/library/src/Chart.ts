@@ -666,6 +666,7 @@ export class Chart {
 
     // Crosshair
     this.crosshairHandler = new CrosshairHandler();
+    this.crosshairHandler.setPlacementPreview((point, viewport) => this.drawingManager.previewPlacementPoint(point, viewport));
     this.crosshairHandler.setLocale(this.numberLocale);
     // A Renko-like chart type from the options has no times past its bricks.
     this.applyTimeSpacing();

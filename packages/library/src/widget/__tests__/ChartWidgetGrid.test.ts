@@ -388,11 +388,13 @@ describe('ChartWidgetGrid', () => {
   it('copies drawings to the charts of the same symbol, once a frame', async () => {
     make({ layout: '1x3', cells: [{ symbol: 'AAA' }, { symbol: 'AAA' }, { symbol: 'BBB' }], sync: { drawings: true } });
     const [a, b, c] = charts();
-    a.drawings = [{ id: 'd1' }];
+    const ray = { id: 'd1', type: 'horizontalRay', anchors: [{ time: 1796652000, price: 3778.7 }] };
+    a.drawings = [ray];
     a.emit('drawingCreate');
     a.emit('drawingUpdate');
     await nextFrame();
-    expect(b.drawings).toEqual([{ id: 'd1' }]);
+    expect(b.drawings).toEqual([ray]);
+    expect(b.drawings[0]).not.toBe(ray);
     expect(c.drawings).toEqual([]);
   });
 

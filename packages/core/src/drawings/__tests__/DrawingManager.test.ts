@@ -448,3 +448,28 @@ describe('DrawingManager text state between drawings', () => {
     expect([ctx.textAlign, ctx.textBaseline]).toEqual(['right', 'middle']);
   });
 });
+
+describe('magnet placement preview', () => {
+  it('shows the same candle price as placement, before the first click and without changing the raw pointer', () => {
+    manager.register(new HorizontalLineTool());
+    const bars = [{ time: 0, open: 45, high: 75, low: 25, close: 60, volume: 1 }];
+    manager.setDataGetter(() => bars);
+    manager.setActiveTool('horizontalLine');
+    const raw = { x: 5, y: 29 };
+    expect(manager.previewPlacementPoint(raw, unitViewport)).toBe(raw);
+    manager.setMagnetMode('strong');
+    const preview = manager.previewPlacementPoint(raw, unitViewport);
+    expect(preview).toEqual({ x: 5, y: 25 });
+    manager.onPointerDown(raw, unitViewport);
+    expect(manager.getDrawings()[0].anchors[0].price).toBe(75);
+    expect(manager.previewPlacementPoint(raw, unitViewport)).toBe(raw);
+  });
+  it('preserves exact horizontal price when importing into a chart with different candles and magnet settings', () => {
+    manager.register(new HorizontalLineTool());
+    manager.setMagnetMode('strong');
+    manager.setDataGetter(() => [{time: 0, open: 30, high: 35, low: 25, close: 30, volume: 1}]);
+    const line = drawing('horizontalLine', [{time: 0, price: 75}]);
+    manager.setDrawings([structuredClone(line)]);
+    expect(manager.getDrawings()[0].anchors).toEqual(line.anchors);
+  });
+});

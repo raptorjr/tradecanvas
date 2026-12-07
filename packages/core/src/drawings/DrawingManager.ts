@@ -1639,6 +1639,17 @@ export class DrawingManager {
     return n * median;
   }
 
+  /** The visible crosshair target for an active magnet-assisted price drawing. Raw pointer input is never changed. */
+  previewPlacementPoint(pos: Point, viewport: ViewportState): Point {
+    const type = this.activeTool;
+    if (!type || this.state !== 'creating' || this.activeMagnet() === 'none' || !inRect(pos, viewport.chartRect)) return pos;
+    if (this.onScreen(type) || this.registry.get(type)?.descriptor.creation === 'freehand') return pos;
+    const making = this.creator.current;
+    // The price crosshair must not display values from an indicator pane.
+    if ((making ? making.paneId : this.paneAt(pos)) !== undefined) return pos;
+    return this.anchorPoint(type, this.creationAnchor(type, pos, viewport), viewport);
+  }
+
   /** Where a press or move puts an anchor: magnet-snapped, except for a freehand stroke. */
   private creationAnchor(type: DrawingToolType, pos: Point, viewport: ViewportState, paneId?: string): AnchorPoint {
     if (this.onScreen(type)) return pixelToScreenPoint(pos, viewport);

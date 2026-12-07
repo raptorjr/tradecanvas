@@ -27,6 +27,12 @@ export type CrosshairMode = 'normal' | 'magnet' | 'hidden';
 
 export class CrosshairHandler {
   private position: Point | null = null;
+  private placementPreview: ((point: Point, viewport: ViewportState) => Point) | null = null;
+
+  /** Resolve drawing placement at render time, including changes in forming candles and scale. */
+  setPlacementPreview(resolve: ((point: Point, viewport: ViewportState) => Point) | null): void {
+    this.placementPreview = resolve;
+  }
   private callback: CrosshairCallback | null = null;
   private data: DataSeries = [];
   private source: (() => DataSeries) | null = null;
@@ -204,7 +210,7 @@ export class CrosshairHandler {
       return;
     }
     const { chartRect } = viewport;
-    let { x, y } = this.position;
+    let { x, y } = this.placementPreview?.(this.position, viewport) ?? this.position;
 
     if (x < chartRect.x || x > chartRect.x + chartRect.width) return;
     const plotBottom = chartRect.y + chartRect.height;
@@ -285,7 +291,7 @@ export class CrosshairHandler {
       return;
     }
     const { chartRect } = viewport;
-    let { x, y } = this.position;
+    let { x, y } = this.placementPreview?.(this.position, viewport) ?? this.position;
     if (x < chartRect.x || x > chartRect.x + chartRect.width) return;
     if (y < chartRect.y || y > chartRect.y + chartRect.height) return;
 
