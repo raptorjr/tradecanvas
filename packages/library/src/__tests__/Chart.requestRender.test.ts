@@ -102,3 +102,21 @@ describe('chart.requestRender', () => {
     expect(events).not.toHaveBeenCalled();
   });
 });
+
+describe('host bar countdown', () => {
+  it('uses the supplied interval without enabling the user-hidden setting or requiring an adapter', () => {
+    const data = chart.getData();
+    vi.setSystemTime(data.at(-1)!.time + 10_000);
+    const countdown = (chart as unknown as { barCountdown: { isShown: (bars: OHLCBar[]) => boolean } }).barCountdown;
+    expect(countdown.isShown(data)).toBe(false);
+    chart.setHostBarCountdown('1m');
+    expect(countdown.isShown(data)).toBe(true);
+    chart.setBarCountdownVisible(false);
+    chart.setHostBarCountdown('1m');
+    expect(countdown.isShown(data)).toBe(false);
+    chart.setBarCountdownVisible(true);
+    expect(countdown.isShown(data)).toBe(true);
+    chart.setHostBarCountdown(null);
+    expect(countdown.isShown(data)).toBe(false);
+  });
+});

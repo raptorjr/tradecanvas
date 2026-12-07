@@ -3783,6 +3783,19 @@ export class Chart {
     return this.executionAdapter;
   }
 
+  /**
+   * For host-managed clock-bound bars, supply the active timeframe and call
+   * again on each wall-clock second. Pass null when the feed is stale,
+   * suspended or the market is closed. Does not start a stream or timer;
+   * native adapter countdowns and the user's visibility setting stay intact.
+   */
+  setHostBarCountdown(timeframe: TimeFrame | null): void {
+    if (this.streamManager) return;
+    const ms = timeframe && tickBarCount(timeframe) === null ? timeframeToMs(timeframe) : 0;
+    this.barCountdown.setTimeframeMs(Number.isFinite(ms) && ms > 0 ? ms : 0);
+    this.engine.requestRender(LayerType.Hover);
+  }
+
   /** Ignored (stays hidden) when `features.barCountdown` is false. */
   setBarCountdownVisible(visible: boolean): void {
     this.barCountdown.setVisible(visible && this.features.barCountdown);
