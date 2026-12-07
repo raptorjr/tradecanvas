@@ -437,3 +437,5 @@ own CSS through `--tcw-*` variables and `[data-tcw-part~="name"]` (stable throug
 - [references/migrate-from-tradingview.md](references/migrate-from-tradingview.md) — moving an app from TradingView's charting library or Lightweight Charts: the MCP tools that map its names and options, its datafeed kept as it is (`feedFromJsApi`, `udfFeed`), and what differs.
 - [references/recipes.md](references/recipes.md) — worked examples: custom data feeds, frameworks, indicators on indicators, a custom indicator, indicators on a long history computed in a worker (`indicatorWorker`), multi-chart layouts.
 - Docs site: https://tradecanvas.dev/ · API: https://tradecanvas.dev/docs/api
+
+For host-managed data, `widget.setHostStatus({ connection: { state: 'connected', message: 'Live' }, market: { state: 'open', text: 'Market open' } })` updates native status indicators. Pass `null` for adapter-derived status. The host owns accuracy and freshness of these labels.

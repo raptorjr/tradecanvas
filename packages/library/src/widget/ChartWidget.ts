@@ -362,6 +362,7 @@ export class ChartWidget {
   private symbolInfoPanel: WidgetSymbolInfo | null = null;
   /** Headlines per symbol, kept a few minutes; a late answer for an earlier symbol is dropped. */
   private news = new SymbolNews();
+  private hostStatus: { connection: { state: 'connected' | 'connecting' | 'disconnected' | 'error'; message: string; delayed?: boolean }; market?: { state: 'open' | 'closed'; text: string; short?: string } } | null = null;
   private marketTimer: ReturnType<typeof setInterval> | null = null;
   private clockTimer: ReturnType<typeof setInterval> | null = null;
   private onPageShown: (() => void) | null = null;
@@ -1875,12 +1876,21 @@ export class ChartWidget {
     else this.docking.dock?.closePage('symbolInfo');
   }
 
+  /** Override the native status indicators for a host-managed data feed. Pass null to restore adapter status. */
+  setHostStatus(status: ChartWidget['hostStatus']): void {
+    this.hostStatus = status;
+    this.refreshMarket();
+    this.showConnection();
+  }
+
   /** The market's status in the status bar, and the panel when it's open. */
   private refreshMarket(): void {
     if (pageHidden()) return;
     const status = marketStatus(this.chart.getSymbolInfo(), Date.now());
     const open = status.state === 'open';
-    this.statusBar?.setMarket(
+    const market = this.hostStatus?.market;
+    if (this.hostStatus) this.statusBar?.setMarket(market?.state ?? 'always', market?.text ?? '', market?.short ?? market?.text ?? '');
+    else this.statusBar?.setMarket(
       status.state,
       this.t(open ? 'symbolInfo.open' : 'symbolInfo.closed'),
       this.t(open ? 'statusBar.marketOpen' : 'statusBar.marketClosed'),
@@ -3667,6 +3677,11 @@ export class ChartWidget {
 
   /** The feed's state in the status bar: "Live", or how far behind a delayed symbol runs. */
   private showConnection(): void {
+    const connection = this.hostStatus?.connection;
+    if (connection) {
+      this.statusBar?.update({ connectionState: connection.state, message: connection.message, delayed: connection.delayed, symbol: this.state.symbol, timeframe: this.state.timeframe });
+      return;
+    }
     const shown = shownConnection(this.state.connectionState, this.state.connectionMessage, this.chart.getSymbolInfo?.(), this.t);
     this.statusBar?.update({
       connectionState: this.state.connectionState,

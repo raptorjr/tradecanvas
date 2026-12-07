@@ -317,3 +317,17 @@ describe('the hide, lock and magnet buttons’ menus', () => {
     expect(fake.magnetModes.slice(from)).toEqual(['weak', 'off', 'strong', 'off', 'strong']);
   });
 });
+
+describe('host-managed status', () => {
+  it('uses native indicators for host connection and market states', () => {
+    widget = new ChartWidget(host, { symbol: 'AAA', watchlist: false });
+    widget.setHostStatus({ connection: { state: 'connected', message: 'Live' }, market: { state: 'open', text: 'Market open', short: 'Open' } });
+    expect(host.querySelector('.tcw-status-dot')?.classList.contains('tcw-connected')).toBe(true);
+    expect(host.querySelector('.tcw-status-market')?.getAttribute('data-state')).toBe('open');
+    widget.setHostStatus({ connection: { state: 'disconnected', message: 'Market closed' }, market: { state: 'closed', text: 'Market closed' } });
+    expect(host.querySelector('.tcw-status-dot')?.classList.contains('tcw-connected')).toBe(false);
+    expect(host.querySelector('.tcw-status-market')?.getAttribute('data-state')).toBe('closed');
+    widget.setHostStatus(null);
+    expect(host.querySelector('.tcw-status-dot')?.classList.contains('tcw-connected')).toBe(false);
+  });
+});
