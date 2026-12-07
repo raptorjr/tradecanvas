@@ -736,6 +736,7 @@ export class Chart {
 
     // Chart legend (OHLCV overlay)
     this.chartLegend = new ChartLegend();
+    this.indicatorEngine.setLegendBottomReader(() => this.getLegendBottom() + (this.legendStack?.height ?? 0));
     this.chartLegend.setChartType(this.options.chartType);
     this.chartLegend.setLocale(this.numberLocale);
     this.chartLegend.setSpacing(legendSpacing(spacing));
@@ -4062,6 +4063,16 @@ export class Chart {
     this.viewport.zoomToBarRange(first, last + this.viewport.getRightMargin());
     this.viewport.scrollToEnd();
     this.updateViewportAndRender();
+  }
+
+  /** Whether the latest displayed bar is outside the plot. False for an empty chart. */
+  isLatestBarOffscreen(): boolean {
+    const data = this.getDisplayData();
+    if (!data.length) return false;
+    const { offset, barWidth, barSpacing, chartRect } = this.viewport.getState();
+    if (chartRect.width <= 0 || barWidth + barSpacing <= 0) return false;
+    const x = (data.length - 1) * (barWidth + barSpacing) + barWidth / 2 - offset;
+    return x < 0 || x > chartRect.width;
   }
 
   scrollToEnd(): void {

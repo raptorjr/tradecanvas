@@ -731,7 +731,7 @@ export class DrawingManager {
   setSelectedDrawingStyle(style: Partial<DrawingStyle>, id?: string): boolean {
     // Without an explicit id, every selected drawing is restyled together.
     const targetIds = id ? [id] : this.getSelectedDrawingIds();
-    let changed = false;
+    const changed: string[] = [];
     this.batchUndo(() => {
       for (const targetId of targetIds) {
         const drawing = this.drawings.find((d) => d.id === targetId);
@@ -739,11 +739,13 @@ export class DrawingManager {
         const before = cloneDrawing(drawing);
         drawing.style = { ...drawing.style, ...style };
         this.record({ type: 'drawingModify', before, after: cloneDrawing(drawing) });
-        changed = true;
+        changed.push(drawing.id);
       }
     });
-    if (changed) this.requestRender?.();
-    return changed;
+    // Grid synchronization and layout persistence listen to this event.
+    for (const id of changed) this.eventCallback?.('drawingUpdate', { id });
+    if (changed.length) this.requestRender?.();
+    return changed.length > 0;
   }
 
   // --- Pointer events (returns true if consumed) ---
