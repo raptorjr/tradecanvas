@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Editing an existing drawing's appearance now synchronizes its style across same-symbol charts and persists the change. A separate lower-right return-to-latest-bar button appears when the newest displayed bar is offscreen, preserving zoom when clicked.
+
 - Custom indicators can supply a direct, compact-volume legend readout; hosts can apply shared indicator preferences without changing local layout and listen for confirmed settings edits.
 
 - Custom indicators can request the optimized native OHLCV volume band, including its Canvas 2D/WebGL appearance and reserved price-pane space. An independent-scale overlay does not stretch either price axis.

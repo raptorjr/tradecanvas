@@ -4626,6 +4626,16 @@
   cursor: pointer;
   touch-action: none;
 }
+/* Separate return-to-latest button, not tied to the hover-only navigation bar. */
+.tcw-nav-latest {
+  position: absolute;
+  z-index: 15;
+  transform: translate(-100%, -100%);
+  background: var(--tcw-bg-elevated);
+  border: var(--tcw-border-w) solid var(--tcw-border);
+  box-shadow: var(--tcw-menu-shadow);
+}
+.tcw-nav-latest[hidden] { display: none; }
 .tcw-nav-btn:hover {
   background: var(--tcw-hover-bg);
   color: var(--tcw-text);
