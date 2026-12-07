@@ -80,7 +80,7 @@ export function numberInput(
 export const PALETTE_COLUMNS = 10;
 export const COLOR_SWATCHES = [
   '#ffffff','#dedede','#bcbcbc','#999999','#777777','#555555','#333333','#222222','#111111','#000000',
-  '#e94250','#f6a125','#f4d934','#62b557','#329b89','#43b3d0','#3e6edb','#6435a7','#a82bab','#da3885',
+  '#e8505b','#f6a125','#f4d934','#62b557','#329b89','#43b3d0','#3e6edb','#6435a7','#a82bab','#da3885',
   '#f9cbd0','#ffe1b5','#fff1ae','#cde6c4','#b3e4db','#bdebf2','#bfd8fa','#cfc2e9','#e6bce6','#f5bfd8',
   '#f39b9f','#ffcc80','#ffeb70','#a8d59e','#78c7b8','#8ed8e8','#92b9f2','#b29cdb','#cf94d5','#eb97bd',
   '#ed686f','#ffb74d','#f9de44','#84c779','#51b5a2','#58c6dd','#6898e9','#9175cc','#b963c3','#e46ca5',

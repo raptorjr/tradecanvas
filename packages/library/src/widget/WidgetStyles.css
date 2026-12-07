@@ -4096,7 +4096,7 @@
 .tcw-palette-custom-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--tcw-divider); }
 .tcw-palette-custom-row button { color: inherit; background: transparent; border: 0; cursor: pointer; }
 .tcw-palette-custom { width: 28px; height: 24px; padding: 1px; cursor: pointer; }
-.tcw-palette-hex, .tcw-palette-alpha input[type='number'] { min-width: 0; background: var(--tcw-field-bg); color: inherit; border: 1px solid var(--tcw-border); border-radius: 3px; padding: 4px; font: inherit; }
+.tcw-palette-hex, .tcw-palette-alpha input[type='number'] { min-width: 0; background: var(--tcw-bg-surface); color: inherit; border: 1px solid var(--tcw-border); border-radius: 3px; padding: 4px; font: inherit; }
 .tcw-palette-hex { flex: 1; width: 70px; }
 .tcw-palette-label { margin: 10px 0 4px; color: var(--tcw-text-muted); }
 .tcw-palette-alpha { display: flex; align-items: center; gap: 6px; }

@@ -117,7 +117,7 @@ export class WidgetDrawingStyle {
   private colorRow(): HTMLDivElement {
     const row = document.createElement('div');
     row.className = 'tcw-style-row tcw-style-colors';
-    const picker = colorInput(this.callbacks.getStyle().color, color => this.applyStyle({ color }), this.t);
+    const picker = colorInput('#4c8dff', color => this.applyStyle({ color }), this.t);
     picker.classList.add('tcw-style-picker');
     picker.setAttribute('aria-label', this.t('drawingSettings.color'));
     row.append(picker);
