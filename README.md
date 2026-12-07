@@ -153,3 +153,5 @@ The docs are in English, Tiếng Việt, 简体中文, 日本語, 한국어 and 
 - **Sponsor**: TradeCanvas is free and built in the open; [GitHub Sponsors](https://github.com/sponsors/bonguynvan) keeps it going.
 
 [MIT](./LICENSE)
+
+Host-managed feeds can call `widget.setHostStatus({ connection: { state: 'connected', message: 'Live' }, market: { state: 'open', text: 'Market open', short: 'Open' } })` to drive the native status indicators. Omit `market` when hours are unknown; pass `null` to restore native feed status. This changes presentation only, not the feed or execution.
