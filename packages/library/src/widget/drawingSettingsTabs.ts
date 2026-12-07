@@ -3,7 +3,7 @@ import { ownFillColor } from '@tradecanvas/commons';
 import { createIcon } from './icons.js';
 import { fill, type MessageKey, type Translator } from './i18n.js';
 import type { TextLayout } from './drawingText.js';
-import { checkRow, colorAlpha, colorInput, numberInput, selectInput, settingsRow, toHex, withAlpha } from './settingsControls.js';
+import { checkRow, colorAlpha, colorInput, numberInput, selectInput, settingsRow, setColorInputValue, toHex, withAlpha } from './settingsControls.js';
 
 export type { TextLayout };
 
@@ -139,17 +139,20 @@ function fillRow(style: DrawingStyle, actions: StyleTabActions, followers: Color
     own = true;
     actions.style({ fillColor: withAlpha(hex, alpha), fillOpacity: alpha });
   };
-  const color = named(colorInput(hex, (v) => {
-    hex = v;
+  const color = named(colorInput(withAlpha(hex, alpha), (v) => {
+    hex = toHex(v);
+    if (v !== hex) alpha = colorAlpha(v);
+    opacity.value = String(Math.round(alpha * 100));
     apply();
-  }), t('drawingSettings.fill'));
+  }, t), t('drawingSettings.fill'));
   followers.push((line) => {
     if (own) return;
     hex = toHex(line);
-    color.value = hex;
+    setColorInputValue(color, withAlpha(hex, alpha));
   });
   const opacity = named(numberInput(Math.round(alpha * 100), { min: 0, max: 100, step: 5 }, (v) => {
     alpha = v / 100;
+    setColorInputValue(color, withAlpha(hex, alpha));
     apply();
   }), t('drawingSettings.opacity'));
   const percent = document.createElement('span');
@@ -226,7 +229,7 @@ function levelsEditor(
     const color = named(colorInput(level.color ?? model.style().color, (v) => commit(levels().map((l, i) => (i === index ? { ...l, color: v } : l)))), t('drawingSettings.levelColor') + nth);
     // A level without a colour of its own is drawn in the line's.
     followers.push((line) => {
-      if (levels()[index]?.color === undefined) color.value = toHex(line);
+      if (levels()[index]?.color === undefined) setColorInputValue(color, line);
     });
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -362,7 +365,7 @@ function textBoxSection(style: DrawingStyle, onStyle: (patch: Partial<DrawingSty
   box.appendChild(controlsRow(
     t('drawingSettings.background'),
     inlineCheck(t('drawingSettings.background'), style.textBackground ?? layout.box, (on) => onStyle({ textBackground: on }), true),
-    named(colorInput(background, (v) => onStyle({ fillColor: withAlpha(v, colorAlpha(background)) })), t('drawingSettings.backgroundColor')),
+    named(colorInput(background, (v) => onStyle({ fillColor: v.startsWith('rgba(') ? v : withAlpha(v, colorAlpha(background)) }), t), t('drawingSettings.backgroundColor')),
   ));
   box.appendChild(controlsRow(
     t('drawingSettings.border'),

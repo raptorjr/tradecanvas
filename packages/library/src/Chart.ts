@@ -736,6 +736,7 @@ export class Chart {
 
     // Chart legend (OHLCV overlay)
     this.chartLegend = new ChartLegend();
+    this.indicatorEngine.setLegendBottomReader(() => this.getLegendBottom() + (this.legendStack?.height ?? 0));
     this.chartLegend.setChartType(this.options.chartType);
     this.chartLegend.setLocale(this.numberLocale);
     this.chartLegend.setSpacing(legendSpacing(spacing));

@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Chart, indicator and drawing color controls share a compact swatch palette with custom colors and opacity. Price-pane overlay indicators can read the measured legend extent to keep their labels clear of chart information.
+
 - Editing an existing drawing's appearance now synchronizes its style across same-symbol charts and persists the change. A separate lower-right return-to-latest-bar button appears when the newest displayed bar is offscreen, preserving zoom when clicked.
 
 - Custom indicators can supply a direct, compact-volume legend readout; hosts can apply shared indicator preferences without changing local layout and listen for confirmed settings edits.

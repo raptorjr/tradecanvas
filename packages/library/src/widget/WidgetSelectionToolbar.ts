@@ -3,7 +3,8 @@ import { ownFillColor } from '@tradecanvas/commons';
 import { createIcon } from './icons.js';
 import { EN_TRANSLATOR, type Translator } from './i18n.js';
 import { escapeHtml } from './escapeHtml.js';
-import { LINE_STYLES, SWATCHES, WIDTHS } from './WidgetDrawingStyle.js';
+import { LINE_STYLES, WIDTHS } from './WidgetDrawingStyle.js';
+import { buildColorPalette, withAlpha } from './settingsControls.js';
 
 /** Where the selection is and what can be done to it. */
 export interface SelectionToolbarTarget {
@@ -60,8 +61,6 @@ const HOME_TOP = 32;
 const NARROW_SHARE = 0.618;
 /** Space kept between the toolbar and the edge of its bounds, px. */
 const EDGE = 4;
-/** Swatches per row in the colour picker (arrow up and down move by a row). */
-const SWATCH_COLUMNS = 4;
 /** Widths the toolbar shows, px; a saved layout may hold anything. */
 const MAX_WIDTH = 20;
 
@@ -312,8 +311,10 @@ export class WidgetSelectionToolbar {
       `<button type="button" class="${cls}${on ? ' tcw-sel-on' : ''}" aria-pressed="${on}" ${attrs}>${inner}</button>`;
     this.openPop = kind;
     if (kind === 'color' || kind === 'fill' || kind === 'textColor') {
-      this.pop.innerHTML = SWATCHES.map((c) =>
-        pick('tcw-sel-swatch', c.toLowerCase() === color, `data-color="${c}" style="background:${c}" aria-label="${c}"`)).join('');
+      const initial = kind === 'fill' && ownFillColor(s) === undefined ? withAlpha(color, s.fillOpacity ?? 0.12) : color;
+      this.pop.replaceChildren(buildColorPalette(initial, v => {
+        this.callbacks.onStyle({ [COLOR_KEYS[kind]]: v });
+      }, this.t));
     } else if (kind === 'width') {
       this.pop.innerHTML = WIDTHS.map((w) =>
         pick('tcw-sel-option', w === width, `data-width="${w}"`, `<span class="tcw-sel-width" style="--w:${w}px"></span>${w}px`)).join('');
@@ -340,7 +341,8 @@ export class WidgetSelectionToolbar {
     const options = [...this.pop.querySelectorAll<HTMLButtonElement>('button')];
     const i = options.indexOf(document.activeElement as HTMLButtonElement);
     if (i < 0) return;
-    const row = this.openPop === 'color' || this.openPop === 'fill' || this.openPop === 'textColor' ? SWATCH_COLUMNS : 1;
+    if ((e.target as Element).closest('.tcw-palette')) return;
+    const row = 1;
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1
       : e.key === 'ArrowDown' ? row : e.key === 'ArrowUp' ? -row : 0;
     if (!step) return;
@@ -351,11 +353,16 @@ export class WidgetSelectionToolbar {
   private placePop(): void {
     const anchor = this.el.querySelector<HTMLElement>(`[data-action="${this.openPop}"]`);
     if (!anchor) return;
-    this.pop.style.left = `${this.el.offsetLeft + anchor.offsetLeft}px`;
-    this.pop.style.top = `${this.el.offsetTop + this.el.offsetHeight + 6}px`;
+    const b = this.target?.bounds;
+    const left = this.el.offsetLeft + anchor.offsetLeft;
+    const below = this.el.offsetTop + this.el.offsetHeight + 6;
+    this.pop.style.left = `${b ? Math.max(b.x, Math.min(left, b.x + b.width - this.pop.offsetWidth)) : left}px`;
+    this.pop.style.top = `${b && below + this.pop.offsetHeight > b.y + b.height ? Math.max(b.y, this.el.offsetTop - this.pop.offsetHeight - 6) : below}px`;
+    anchor.setAttribute('aria-expanded', 'true');
   }
 
   private onPick(e: MouseEvent): void {
+    if ((e.target as Element).closest('.tcw-palette')) return;
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b) return;
     const colorKey = this.openPop && this.openPop in COLOR_KEYS ? COLOR_KEYS[this.openPop as keyof typeof COLOR_KEYS] : 'color';
@@ -371,6 +378,7 @@ export class WidgetSelectionToolbar {
     anchor?.setAttribute('aria-expanded', 'false');
     this.openPop = null;
     this.pop.hidden = true;
+    this.pop.replaceChildren();
     if (refocus) anchor?.focus();
   }
 }

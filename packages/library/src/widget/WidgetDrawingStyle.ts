@@ -3,6 +3,7 @@ import { createIcon } from './icons.js';
 import { DrawingTemplateStore } from './DrawingTemplateStore.js';
 import { EN_TRANSLATOR, type Translator } from './i18n.js';
 import { escapeHtml } from './escapeHtml.js';
+import { colorInput, setColorInputValue } from './settingsControls.js';
 
 export interface DrawingStyleCallbacks {
   /** Apply a style change to the active (next) drawing and the selected one. */
@@ -116,21 +117,10 @@ export class WidgetDrawingStyle {
   private colorRow(): HTMLDivElement {
     const row = document.createElement('div');
     row.className = 'tcw-style-row tcw-style-colors';
-    for (const c of SWATCHES) {
-      const sw = document.createElement('button');
-      sw.type = 'button';
-      sw.className = 'tcw-style-swatch';
-      sw.style.background = c;
-      sw.dataset.color = c;
-      sw.setAttribute('aria-label', c);
-      sw.addEventListener('click', () => this.applyStyle({ color: c }));
-      row.appendChild(sw);
-    }
-    const picker = document.createElement('input');
-    picker.type = 'color';
-    picker.className = 'tcw-style-picker';
-    picker.addEventListener('input', () => this.applyStyle({ color: picker.value }));
-    row.appendChild(picker);
+    const picker = colorInput(this.callbacks.getStyle().color, color => this.applyStyle({ color }), this.t);
+    picker.classList.add('tcw-style-picker');
+    picker.setAttribute('aria-label', this.t('drawingSettings.color'));
+    row.append(picker);
     return row;
   }
 
@@ -175,9 +165,8 @@ export class WidgetDrawingStyle {
   /** Mark the controls matching the current active style. */
   private syncActiveControls(): void {
     const style = this.callbacks.getStyle();
-    this.el.querySelectorAll<HTMLElement>('.tcw-style-swatch').forEach((sw) => {
-      sw.classList.toggle('tcw-on', sw.dataset.color?.toLowerCase() === style.color?.toLowerCase());
-    });
+    const picker = this.el.querySelector<HTMLInputElement>('.tcw-style-picker');
+    if (picker) setColorInputValue(picker, style.color);
     this.el.querySelectorAll<HTMLElement>('.tcw-style-width').forEach((b) => {
       b.classList.toggle('tcw-on', Number(b.dataset.width) === style.lineWidth);
     });
