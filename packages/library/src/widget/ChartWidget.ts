@@ -814,8 +814,14 @@ export class ChartWidget {
       zoomOut: () => this.chart.zoomOut(),
       scroll: (direction) => this.chart.scrollBars(direction * Math.max(1, Math.round(this.visibleBarCount / 10))),
       reset: () => this.resetView(),
+      latest: () => this.chart.scrollToEnd(),
+      latestOffscreen: () => this.chart.isLatestBarOffscreen(),
       plotRect: () => this.chart.getPlotRect(),
     }, this.t);
+
+    for (const event of ['visibleRangeChange', 'dataUpdate', 'resize', 'paneResize', 'paneChange', 'timeframeChange', 'chartTypeChange', 'zoomChange'] as const) {
+      this.chart.on(event, () => this.chartNav?.refreshLatest());
+    }
 
     // New bars end the loading state, whoever supplied them (stream snapshot,
     // widget.setData, or the host calling getChart().setData directly); stream

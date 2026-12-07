@@ -4064,6 +4064,16 @@ export class Chart {
     this.updateViewportAndRender();
   }
 
+  /** Whether the latest displayed bar is outside the plot. False for an empty chart. */
+  isLatestBarOffscreen(): boolean {
+    const data = this.getDisplayData();
+    if (!data.length) return false;
+    const { offset, barWidth, barSpacing, chartRect } = this.viewport.getState();
+    if (chartRect.width <= 0 || barWidth + barSpacing <= 0) return false;
+    const x = (data.length - 1) * (barWidth + barSpacing) + barWidth / 2 - offset;
+    return x < 0 || x > chartRect.width;
+  }
+
   scrollToEnd(): void {
     this.viewport.scrollToEnd();
     this.updateViewportAndRender();
