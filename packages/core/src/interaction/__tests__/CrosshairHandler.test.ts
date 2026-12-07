@@ -363,3 +363,21 @@ describe('CrosshairHandler — a drawing’s span on the axes', () => {
   });
 });
 
+
+it('draws the crosshair and price pill at the current resolved drawing target, not the raw pointer', () => {
+  const handler = new CrosshairHandler();
+  handler.setData(bars);
+  handler.onPointerMove({ x: 124, y: 150 });
+  handler.setPlacementPreview((p) => ({ ...p, y: 120 }));
+  const first = recorder();
+  handler.render(first.ctx, viewport, theme);
+  expect(first.lines[1][1]).toBeCloseTo(120.5, 0);
+  const labels = recorder();
+  handler.renderAxisLabels(labels.ctx, viewport, theme, bars);
+  expect(labels.texts[0]).toMatch(/^102(?:\.0+)?$/);
+  expect(handler.getPosition()).toEqual({ x: 124, y: 150 });
+  handler.setPlacementPreview(null);
+  const normal = recorder();
+  handler.render(normal.ctx, viewport, theme);
+  expect(normal.lines[1][1]).toBeCloseTo(150.5, 0);
+});
