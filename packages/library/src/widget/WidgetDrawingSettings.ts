@@ -453,7 +453,14 @@ export class WidgetDrawingSettings {
     if (!template || !target) return;
     if (Object.keys(template.style).length > 0) this.setStyle(template.style);
     // Templates come from storage: only options the tool takes apply.
-    if (template.options) this.setOptions(sanitizeDrawingOptions(target.defs, template.options));
+    if (template.options) {
+      const clean = sanitizeDrawingOptions(target.defs, template.options);
+      for (const [key, def] of Object.entries(target.defs)) {
+        const earlier = def.savedBooleanFrom === undefined ? undefined : clean[def.savedBooleanFrom];
+        if (!(key in clean) && typeof earlier === 'boolean') clean[key] = earlier;
+      }
+      this.setOptions(clean);
+    }
     this.renderBody();
   }
 

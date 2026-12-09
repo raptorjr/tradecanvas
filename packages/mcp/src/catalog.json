@@ -4786,7 +4786,12 @@
       "options": {
         "showPrice": {
           "kind": "boolean",
-          "label": "Show price",
+          "label": "Show price on line",
+          "default": true
+        },
+        "showPriceOnAxis": {
+          "kind": "boolean",
+          "label": "Show price on axis",
           "default": true
         }
       }
@@ -4798,7 +4803,12 @@
       "options": {
         "showPrice": {
           "kind": "boolean",
-          "label": "Show price",
+          "label": "Show price on line",
+          "default": true
+        },
+        "showPriceOnAxis": {
+          "kind": "boolean",
+          "label": "Show price on axis",
           "default": true
         }
       }
