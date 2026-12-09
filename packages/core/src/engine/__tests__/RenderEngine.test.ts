@@ -1120,7 +1120,7 @@ describe('RenderEngine — drawing price tags beside a forming candle', () => {
     ctx.drawingRenderer = { render: () => {}, renderHover: () => {}, axisSpans: () => spans } as unknown as RenderContext['drawingRenderer'];
     ctx.indicatorEngine = {
       ...fakeIndicators([]),
-      getLatestOverlayValues: () => [{ value: 48.5, color: '#f00' }],
+      getLatestOverlayValues: () => [{ value: 10, color: '#f00' }, { value: 48.5, color: '#0f0' }],
     } as unknown as RenderContext['indicatorEngine'];
     engine.setRenderContext(ctx);
     engine.start();
@@ -1140,10 +1140,13 @@ describe('RenderEngine — drawing price tags beside a forming candle', () => {
       const boxes = [
         { top: 90, bottom: 126 },
         ...levels.map(price => ({ top: tagY(price) - 10, bottom: tagY(price) + 10 })),
-        { top: tagY(48.5) - AXIS_LABEL_HEIGHT / 2, bottom: tagY(48.5) + AXIS_LABEL_HEIGHT / 2 },
+        { top: tagY(10) - AXIS_LABEL_HEIGHT / 2, bottom: tagY(10) + AXIS_LABEL_HEIGHT / 2 },
       ].sort((a, b) => a.top - b.top);
       for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom - 1e-9);
+      // A lower-priority indicator whose own slot is full is omitted, as before.
+      expect(scene.mock.calls.some(([text]) => Number(String(text)) === 48.5)).toBe(false);
     } else {
+      expect(tagY(48.5)).toBeCloseTo(103);
       expect(tagY(49.5)).toBeCloseTo(101);
       expect(tagY(50.5)).toBeCloseTo(99);
       expect(tagY(49)).toBeCloseTo(102);
