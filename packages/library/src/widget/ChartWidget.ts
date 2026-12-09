@@ -43,7 +43,7 @@ import {
   settingsStoreKey,
 } from './chartSettingsStore.js';
 import { WidgetDrawingStyle } from './WidgetDrawingStyle.js';
-import { WidgetSelectionToolbar } from './WidgetSelectionToolbar.js';
+import { WidgetSelectionToolbar, type SelectionToolbarWorkspace } from './WidgetSelectionToolbar.js';
 import { DrawingDefaultsStore, DrawingTemplateStore } from './DrawingTemplateStore.js';
 import type { WidgetDrawingSettings } from './WidgetDrawingSettings.js';
 import { WidgetContextMenu } from './WidgetContextMenu.js';
@@ -2692,6 +2692,13 @@ export class ChartWidget {
       }
       default: return null;
     }
+  }
+
+  /** @internal Only the active chart owns the shared selection actions. */
+  setSelectionToolbarWorkspace(workspace: SelectionToolbarWorkspace, active: boolean): void {
+    this.drawingEdit.selectionToolbarActive = active;
+    this.drawingEdit.selectionToolbar?.setWorkspace(workspace);
+    this.drawingEdit.updateSelectionToolbar();
   }
 
   /** Move this chart's drawing tools into a grid-level shared rail, or back to its own body. */

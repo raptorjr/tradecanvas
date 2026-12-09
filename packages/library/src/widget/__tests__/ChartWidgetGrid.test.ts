@@ -874,3 +874,25 @@ it('captures and restores independent pane legend preferences, including parked 
     grid.setLayout('1x1');
     expect(grid.captureLayout().cells.map(c => c.indicatorLegendCollapsed)).toEqual([true,false]);
 });
+
+it('shows only the active chart selection toolbar when drawing controls are shared', () => {
+  make({ sharedToolbar: true, sharedDrawingTools: true, layouts: false });
+  const selection = { id: 'line', type: 'horizontalLine', style: { color: '#e8505b', lineWidth: 1, lineStyle: 'solid' }, anchors: [] };
+  for (const chart of charts()) {
+    chart.drawings = [structuredClone(selection)];
+    chart.selectedDrawingIds = ['line'];
+    Object.assign(chart, { isDrawingShown: () => true, getDrawingRect: () => ({ x: 10, y: 20, width: 200, height: 1 }) });
+    chart.emit('drawingSelect');
+  }
+  const visible = () => [...host.querySelectorAll<HTMLElement>('.tcw-sel-toolbar:not([hidden])')];
+  expect(visible()).toHaveLength(1);
+  const first = visible()[0];
+  grid.setActive(1);
+  expect(visible()).toHaveLength(1);
+  expect(visible()[0]).not.toBe(first);
+  charts()[1].selectedDrawingIds = [];
+  charts()[1].emit('drawingSelect');
+  expect(visible()).toHaveLength(0);
+  grid.setActive(0);
+  expect(visible()).toEqual([first]);
+});

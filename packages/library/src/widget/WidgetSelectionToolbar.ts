@@ -44,6 +44,15 @@ export interface SelectionToolbarCallbacks {
   onDelete: () => void;
 }
 
+/** Workspace-local placement, shared by the active chart's selection toolbar. */
+export type SelectionToolbarPlacement = { mode: 'dock' } | { mode: 'float'; left: number; top: number } | null;
+export interface SelectionToolbarWorkspace {
+  root: HTMLElement;
+  dock(): HTMLElement | null;
+  placement: SelectionToolbarPlacement;
+  save(): void;
+}
+
 type Pop = 'color' | 'width' | 'lineStyle' | 'fill' | 'textColor';
 
 /** The style key each colour picker sets. */
@@ -95,14 +104,23 @@ export class WidgetSelectionToolbar {
   private openPop: Pop | null = null;
   /** Where the user dragged the toolbar (root px): it stays there, for every drawing, until the grip is double-clicked. */
   private pinned: { left: number; top: number } | null = null;
+  private workspace: SelectionToolbarWorkspace | null = null;
   private drag: { id: number; x: number; y: number; left: number; top: number } | null = null;
   private readonly onDragMove = (e: PointerEvent) => {
     if (!this.drag || !this.target || e.pointerId !== this.drag.id) return;
     this.pinned = { left: this.drag.left + e.clientX - this.drag.x, top: this.drag.top + e.clientY - this.drag.y };
+    if (this.workspace) {
+      const dock = this.dockBox();
+      const root = this.workspace.root.getBoundingClientRect();
+      const over = dock && e.clientX >= root.left + dock.x && e.clientX <= root.left + dock.x + dock.width
+        && e.clientY >= root.top + dock.y && e.clientY <= root.top + dock.y + dock.height;
+      this.workspace.placement = over ? { mode: 'dock' } : { mode: 'float', ...this.pinned };
+    }
     this.place(this.target);
   };
   private readonly onDragEnd = (e?: PointerEvent) => {
     if (e && this.drag && e.pointerId !== this.drag.id) return;
+    if (this.drag && this.workspace) this.workspace.save();
     this.drag = null;
     document.removeEventListener('pointermove', this.onDragMove);
     document.removeEventListener('pointerup', this.onDragEnd);
@@ -148,9 +166,22 @@ export class WidgetSelectionToolbar {
     this.el.addEventListener('dblclick', (e) => {
       if (!(e.target as Element).closest('.tcw-sel-grip') || !this.target) return;
       this.pinned = null;
+      if (this.workspace) {
+        this.workspace.placement = null;
+        this.workspace.save();
+      }
       this.place(this.target);
     });
     document.addEventListener('pointerdown', this.onDocDown, true);
+  }
+
+  /** The grid hosts the active toolbar above its panes, without changing the action owner. */
+  setWorkspace(workspace: SelectionToolbarWorkspace | null): void {
+    if (this.workspace === workspace) return;
+    this.hide();
+    this.workspace = workspace;
+    (workspace?.root ?? this.host).append(this.el, this.pop);
+    this.size = null;
   }
 
   isOpen(): boolean {
@@ -175,6 +206,7 @@ export class WidgetSelectionToolbar {
   }
 
   hide(): void {
+    this.onDragEnd();
     this.closePop();
     this.el.hidden = true;
     this.target = null;
@@ -239,12 +271,42 @@ export class WidgetSelectionToolbar {
    * covered what had just been drawn (a text, a price label) and had to be
    * dragged off every time. Where the user dropped it, once dragged.
    */
-  private place(target: SelectionToolbarTarget): void {
-    const { bounds } = target;
+  private workspaceBounds(): SelectionToolbarTarget['bounds'] | null {
+    if (!this.workspace) return null;
+    const r = this.workspace.root.getBoundingClientRect();
+    return { x: 0, y: 0, width: r.width, height: r.height };
+  }
+
+  private dockBox(): SelectionToolbarTarget['bounds'] | null {
+    const spacer = this.workspace?.dock();
+    if (!spacer || !this.workspace) return null;
+    const r = spacer.getBoundingClientRect();
+    const row = spacer.parentElement?.getBoundingClientRect() ?? r;
+    const root = this.workspace.root.getBoundingClientRect();
     const { w, h } = this.size ?? { w: 0, h: 0 };
-    if (this.pinned) {
-      const left = Math.max(bounds.x + EDGE, Math.min(this.pinned.left, bounds.x + bounds.width - w - EDGE));
-      const top = Math.max(bounds.y + EDGE, Math.min(this.pinned.top, bounds.y + bounds.height - h - EDGE));
+    if (r.width < w + EDGE * 2 || row.height < h) return null;
+    return { x: r.left - root.left, y: row.top - root.top, width: r.width, height: row.height };
+  }
+
+  private place(target: SelectionToolbarTarget): void {
+    const workspace = this.workspaceBounds();
+    const root = this.workspace?.root.getBoundingClientRect();
+    const own = this.host.getBoundingClientRect();
+    const bounds = { ...target.bounds, x: target.bounds.x + (root ? own.left - root.left : 0), y: target.bounds.y + (root ? own.top - root.top : 0) };
+    const { w, h } = this.size ?? { w: 0, h: 0 };
+    const placement = this.workspace?.placement;
+    const dock = placement?.mode === 'dock' ? this.dockBox() : null;
+    this.el.classList.toggle('tcw-sel-toolbar--docked', !!dock);
+    if (dock) {
+      this.el.style.left = `${Math.round(dock.x + (dock.width - w) / 2)}px`;
+      this.el.style.top = `${Math.round(dock.y + (dock.height - h) / 2)}px`;
+      return;
+    }
+    const pinned = this.workspace ? placement?.mode === 'float' ? placement : null : this.pinned;
+    if (pinned) {
+      const area = workspace ?? bounds;
+      const left = Math.max(area.x + EDGE, Math.min(pinned.left, area.x + area.width - w - EDGE));
+      const top = Math.max(area.y + EDGE, Math.min(pinned.top, area.y + area.height - h - EDGE));
       this.el.style.left = `${Math.round(left)}px`;
       this.el.style.top = `${Math.round(top)}px`;
       return;
@@ -353,7 +415,7 @@ export class WidgetSelectionToolbar {
   private placePop(): void {
     const anchor = this.el.querySelector<HTMLElement>(`[data-action="${this.openPop}"]`);
     if (!anchor) return;
-    const b = this.target?.bounds;
+    const b = this.workspaceBounds() ?? this.target?.bounds;
     const left = this.el.offsetLeft + anchor.offsetLeft;
     const below = this.el.offsetTop + this.el.offsetHeight + 6;
     this.pop.style.left = `${b ? Math.max(b.x, Math.min(left, b.x + b.width - this.pop.offsetWidth)) : left}px`;

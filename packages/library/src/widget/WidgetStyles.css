@@ -4073,6 +4073,10 @@
   background: currentColor;
 }
 .tcw-sel-sep { flex: none; width: 1px; height: 18px; margin: 0 var(--tcw-space-2); background: var(--tcw-divider); }
+.tcw-sel-toolbar--docked {
+  box-shadow: none;
+  background: var(--tcw-bg-surface);
+}
 .tcw-sel-pop {
   position: absolute;
   z-index: 66;

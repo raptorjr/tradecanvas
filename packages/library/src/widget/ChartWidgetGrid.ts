@@ -20,6 +20,7 @@ import { applyWidgetUI, resolveWidgetUI, type ResolvedWidgetUI, type WidgetUIPre
 import { watchNarrow } from './narrowMode.js';
 import { type DrawingControlsState, readDrawingControls, saveDrawingControls } from './drawingControlsState.js';
 import { browserStorage } from './pageEnv.js';
+import type { SelectionToolbarPlacement, SelectionToolbarWorkspace } from './WidgetSelectionToolbar.js';
 
 // Dragging the price axis changes auto-scale as part of the individual viewport.
 const PANE_SETTINGS = new Set<keyof ChartSettingsState>(['autoScale', 'logScale']);
@@ -142,6 +143,7 @@ export class ChartWidgetGrid {
   private sharedToolbarEl: HTMLDivElement | null = null;
   private sharedDrawingToolsEl: HTMLDivElement | null = null;
   private sharedDrawingControls: DrawingControlsState | null = null;
+  private selectionWorkspace: SelectionToolbarWorkspace | null = null;
   private sharedStatusBarEl: HTMLDivElement | null = null;
   private cells: Cell[] = [];
   private layout: GridLayout;
@@ -217,6 +219,22 @@ export class ChartWidgetGrid {
         this.sharedToolbarEl.appendChild(this.layoutPicker.button);
       }
       this.root.appendChild(this.sharedToolbarEl);
+    }
+    if (options.sharedDrawingTools && this.sharedToolbarEl) {
+      // Placement depends on screen size, not on the saved chart or symbol.
+      const key = options.sharedDrawingToolsStorageKey ? options.sharedDrawingToolsStorageKey + ':selection-toolbar' : null;
+      let placement: SelectionToolbarPlacement = null;
+      try {
+        const raw = key ? JSON.parse(browserStorage()?.getItem(key) ?? 'null') : null;
+        if (raw?.mode === 'dock') placement = { mode: 'dock' };
+        else if (raw?.mode === 'float' && Number.isFinite(raw.left) && Number.isFinite(raw.top)) placement = { mode: 'float', left: raw.left, top: raw.top };
+      } catch { /* Invalid or unavailable local placement. */ }
+      const state: SelectionToolbarWorkspace = {
+        root: this.root, placement,
+        dock: () => this.sharedToolbarEl?.querySelector<HTMLElement>('.tcw-toolbar-spacer') ?? null,
+        save: () => { try { if (key) browserStorage()?.setItem(key, JSON.stringify(state.placement)); } catch { /* Still shared in memory. */ } },
+      };
+      this.selectionWorkspace = state;
     }
     const workspace = document.createElement('div');
     workspace.className = 'tcw-grid-workspace';
@@ -868,6 +886,11 @@ export class ChartWidgetGrid {
       this.cells.forEach((cell, index) => {
         cell.widget.moveDrawingToolsTo(index === this.active ? this.sharedDrawingToolsEl : null, index === this.active);
       });
+    }
+    if (this.selectionWorkspace) {
+      // Hide old owners first, then expose just the active pane's actions.
+      for (const [index, cell] of this.cells.entries()) if (index !== this.active) cell.widget.setSelectionToolbarWorkspace(this.selectionWorkspace, false);
+      this.cells[this.active]?.widget.setSelectionToolbarWorkspace(this.selectionWorkspace, true);
     }
     if (this.sharedStatusBarEl) {
       this.cells.forEach((cell, index) => {
