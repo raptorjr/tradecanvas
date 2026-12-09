@@ -641,6 +641,7 @@ export class ChartWidgetGrid {
       });
     });
     chart.on('stateChange', () => this.session?.changed());
+    cell.widget.onIndicatorLegendCollapseChange(() => this.session?.changed());
     // A chart's settings are in the grid's layout too.
     cell.widget.onSettingsPatch(changed => {
       this.session?.changed();

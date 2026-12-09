@@ -829,3 +829,17 @@ it('keeps appearance previews local and remembers confirmed colors per theme', (
   make(options);
   expect(charts()[0].userOverrides['background.color']).toBe('#222222');
 });
+
+it('captures and restores independent pane legend preferences, including parked panes', async () => {
+    make({ sharedDrawingTools: true, layouts: false });
+    grid.getWidget(0)!.setIndicatorLegendCollapsed(true);
+    grid.getWidget(1)!.setIndicatorLegendCollapsed(false);
+    const saved = grid.captureLayout();
+    expect(saved.cells.map(c => c.indicatorLegendCollapsed)).toEqual([true, false]);
+    grid.getWidget(0)!.setIndicatorLegendCollapsed(false);
+    grid.getWidget(1)!.setIndicatorLegendCollapsed(true);
+    await grid.restoreLayout(saved);
+    expect(grid.getWidgets().map(w => w.isIndicatorLegendCollapsed())).toEqual([true, false]);
+    grid.setLayout('1x1');
+    expect(grid.captureLayout().cells.map(c => c.indicatorLegendCollapsed)).toEqual([true,false]);
+});

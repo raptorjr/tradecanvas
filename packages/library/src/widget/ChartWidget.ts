@@ -1025,6 +1025,10 @@ export class ChartWidget {
       },
       onMore: (iid, anchor) => this.legend.openLegendMenu(iid, anchor),
       onPaneAction: (iid, action) => this.legend.runPaneAction(iid, action),
+      onCollapsedChange: () => {
+        this.layouts.layoutSession?.changed();
+        for (const listener of this.legendCollapseListeners) listener();
+      },
       // From the plot's left edge and the legend's foot, as the stack is placed: the drawings' labels keep clear of it.
       onStackResize: (size) => this.chart.setLegendStack?.(size ? { width: legendRowInset(this.chart) + size.width, height: STACK_GAP + size.height } : null),
     }, {
@@ -4040,6 +4044,13 @@ export class ChartWidget {
   }
 
   /** What WidgetLayouts reads of the widget and asks of it. */
+  private readonly legendCollapseListeners = new Set<() => void>();
+
+  /** A pane-local preference, separate from shared Chart Settings. */
+  isIndicatorLegendCollapsed(): boolean { return this.indicatorLegend?.isCollapsed() ?? false; }
+  setIndicatorLegendCollapsed(collapsed: boolean): void { this.indicatorLegend?.setCollapsed(collapsed); }
+  onIndicatorLegendCollapseChange(listener: () => void): void { this.legendCollapseListeners.add(listener); }
+
   private layoutsHost(): LayoutsHost {
     // Getters, so the host reads the widget as it is when asked, not as it was now.
     const w = this;
@@ -4049,6 +4060,8 @@ export class ChartWidget {
       applySettings: (...args) => w.chartSettings.applySettings(...args),
       get chart() { return w.chart; },
       get chosenTimeframe() { return w.chosenTimeframe; },
+      isIndicatorLegendCollapsed: () => w.isIndicatorLegendCollapsed(),
+      setIndicatorLegendCollapsed: collapsed => w.setIndicatorLegendCollapsed(collapsed),
       claimSettings: (...args) => w.chartSettings.claimSettings(...args),
       get destroyed() { return w.destroyed; },
       displayTimezone: (...args) => w.displayTimezone(...args),
