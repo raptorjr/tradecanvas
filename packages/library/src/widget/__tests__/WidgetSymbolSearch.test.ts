@@ -1133,3 +1133,54 @@ describe('static symbol favourites', () => {
     expect(host.querySelector('.tcw-ss-star')).toBeNull();
   });
 });
+
+describe('host-owned symbol favourites', () => {
+  it('loads shared identities, follows contract changes and saves one preference without selecting a chart', async () => {
+    let keys = ['MGC'];
+    const hostPrefs = {
+      key: (symbol: string) => symbol.replace(/[FGHJKMNQUVXZ]\d+$/, ''),
+      load: async () => keys,
+      set: async (key: string, favorite: boolean) => {
+        keys = favorite ? [...keys, key] : keys.filter((k) => k !== key);
+        return keys;
+      },
+    };
+    search.open({ symbols: ['ESZ6', 'MGCG7', 'MNQZ6'], current: '', favoriteHost: hostPrefs });
+    expect(rows()[0].querySelector<HTMLButtonElement>('.tcw-ss-star')!.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['MGCG7', 'ESZ6', 'MNQZ6']);
+    rows()[2].querySelector<HTMLButtonElement>('.tcw-ss-star')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['MGCG7', 'MNQZ6', 'ESZ6']);
+    expect(keys).toEqual(['MGC', 'MNQ']);
+    expect(picked).toEqual([]);
+    search.close();
+    search.open({ symbols: ['ESH7', 'MGCJ7', 'MNQH7'], current: '', favoriteHost: hostPrefs });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['MGCJ7', 'MNQH7', 'ESH7']);
+    rows()[0].querySelector<HTMLButtonElement>('.tcw-ss-star')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['MNQH7', 'ESH7', 'MGCJ7']);
+    expect(keys).toEqual(['MNQ']);
+    expect(localStorage.getItem('tcw:symbol-favorites')).toBeNull();
+  });
+
+  it('does not overwrite shared preferences on load failure or display an unconfirmed save', async () => {
+    const onError = vi.fn();
+    const set = vi.fn(async () => { throw Error('offline'); });
+    const prefs = { key: (s: string) => s, load: async () => { throw Error('offline'); }, set, onError };
+    search.open({ symbols: ['A', 'B'], current: '', favoriteHost: prefs });
+    await vi.advanceTimersByTimeAsync(0);
+    rows()[1].querySelector<HTMLButtonElement>('.tcw-ss-star')!.click();
+    expect(set).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    search.close();
+    search.open({ symbols: ['A', 'B'], current: '', favoriteHost: { ...prefs, load: async () => [] } });
+    await vi.advanceTimersByTimeAsync(0);
+    rows()[1].querySelector<HTMLButtonElement>('.tcw-ss-star')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['A', 'B']);
+    expect(rows()[1].querySelector('.tcw-ss-star')?.getAttribute('aria-pressed')).toBe('false');
+    expect(onError).toHaveBeenCalledTimes(2);
+  });
+});

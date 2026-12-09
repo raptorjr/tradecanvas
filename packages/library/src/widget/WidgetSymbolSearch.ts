@@ -39,10 +39,20 @@ export const MAX_LISTED_ROWS = 200;
 /** A symbol on offer: its ticker, or what is known of it (a name, kind, exchange, logo). */
 export type SymbolEntry = string | SymbolInfo;
 
+/** Host-owned favourite identities and persistence; symbol picks still use exact tickers. */
+export interface SymbolFavoriteHost {
+  key(symbol: string): string | null;
+  load(): Promise<readonly string[]>;
+  set(key: string, favorite: boolean): Promise<readonly string[]>;
+  onError?(error: unknown): void;
+}
+
 /** What the symbol search opens with. */
 export interface SymbolSearchStart {
   /** Listed until something is typed; filtered, by ticker and name, when there is no `search`. */
   symbols: readonly SymbolEntry[];
+  /** Optional server-backed favourites for the host's static catalogue. */
+  favoriteHost?: SymbolFavoriteHost;
   /** The chart's symbol, marked in the list. */
   current: string;
   /** What the chart knows of `current`: its name and logo, where the symbols given and the feed have none. */
@@ -189,6 +199,10 @@ export class WidgetSymbolSearch {
   private selectedIndex = 0;
   private searchFn: SymbolSearchFn | null = null;
   private favorites: DrawingFavoritesStore | null = null;
+  private favoriteHost: SymbolFavoriteHost | null = null;
+  private hostFavorites = new Set<string>();
+  private favoritesReady = false;
+  private favoritesBusy = false;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private searchAbort: AbortController | null = null;
   private status: 'idle' | 'searching' | 'failed' = 'idle';
@@ -265,7 +279,11 @@ export class WidgetSymbolSearch {
     this.mode = mode;
     this.searchFn = mode.start.search ?? null;
     // Keep the feed's ranked remote searches and compare dialog unchanged.
-    this.favorites = mode.kind === 'search' && !this.searchFn ? new DrawingFavoritesStore('tcw:symbol-favorites') : null;
+    this.favoriteHost = mode.kind === 'search' && !this.searchFn ? mode.start.favoriteHost ?? null : null;
+    this.hostFavorites = new Set();
+    this.favoritesReady = false;
+    this.favoritesBusy = false;
+    this.favorites = mode.kind === 'search' && !this.searchFn && !this.favoriteHost ? new DrawingFavoritesStore('tcw:symbol-favorites') : null;
     this.status = 'idle';
     this.learnGiven(mode);
     this.build(mode);
@@ -278,6 +296,7 @@ export class WidgetSymbolSearch {
       this.listGiven();
     }
     this.input?.focus();
+    if (this.favoriteHost) void this.loadFavorites(mode, this.favoriteHost);
   }
 
   /**
@@ -584,11 +603,10 @@ export class WidgetSymbolSearch {
   private visibleRows(listable: readonly Row[]): Row[] {
     const filters = this.filters;
     const rows = filters ? listable.filter((r) => filters.passes(filterInfo(r), this.rowsGiven)) : [...listable];
-    if (!this.favorites) return rows;
-    const pinned = new Set(this.favorites.list());
-    const favorites = rows.filter((r) => pinned.has(r.symbol)).sort((a, b) => a.symbol.localeCompare(b.symbol, 'en'));
+    if (!this.favorites && !this.favoriteHost) return rows;
+    const favorites = rows.filter((r) => this.isFavorite(r.symbol)).sort((a, b) => a.symbol.localeCompare(b.symbol, 'en'));
     // Preserve the host catalogue's order, or match ranking when typing.
-    return [...favorites, ...rows.filter((r) => !pinned.has(r.symbol))];
+    return [...favorites, ...rows.filter((r) => !this.isFavorite(r.symbol))];
   }
 
   // --- Drawing ---
@@ -681,7 +699,7 @@ export class WidgetSymbolSearch {
     const exchange = this.tag('tcw-ss-exchange', exchangeOf(row));
     kind.dir = exchange.dir = 'auto';
     const badge = createSymbolBadge(row.symbol, row.info);
-    if (this.favorites) {
+    if (this.favorites || this.favoriteHost) {
       const leading = document.createElement('span');
       leading.className = 'tcw-ss-leading';
       const star = document.createElement('button');
@@ -689,11 +707,12 @@ export class WidgetSymbolSearch {
       star.className = 'tcw-ss-star';
       star.tabIndex = -1;
       star.setAttribute('aria-label', `${this.t('indicatorPicker.favorite')}: ${row.symbol}`);
-      star.setAttribute('aria-pressed', String(this.favorites.has(row.symbol)));
+      star.setAttribute('aria-pressed', String(this.isFavorite(row.symbol)));
+      star.disabled = !!this.favoriteHost && (!this.favoritesReady || this.favoritesBusy || !this.favoriteHost.key(row.symbol));
       star.innerHTML = createIcon('star', 14);
       star.addEventListener('click', (event) => {
         event.stopPropagation();
-        this.toggleFavorite(row.symbol);
+        void this.toggleFavorite(row.symbol);
       });
       leading.append(star, badge);
       el.appendChild(leading);
@@ -719,15 +738,64 @@ export class WidgetSymbolSearch {
     return el;
   }
 
-  private toggleFavorite(symbol: string): void {
+  private isFavorite(symbol: string): boolean {
+    if (this.favoriteHost) {
+      const key = this.favoriteHost.key(symbol);
+      return key !== null && this.hostFavorites.has(key);
+    }
+    return this.favorites?.has(symbol) ?? false;
+  }
+
+  private refreshFavorites(symbol?: string): void {
+    const selected = symbol ?? this.shown[this.selectedIndex]?.symbol;
+    this.shown = this.visibleRows(this.listableRows());
+    const index = this.shown.findIndex((row) => row.symbol === selected);
+    this.selectedIndex = index >= 0 && index < this.listedCount() ? index : 0;
+    this.renderList();
+  }
+
+  private async loadFavorites(mode: Mode, host: SymbolFavoriteHost): Promise<void> {
+    try {
+      const keys = await host.load();
+      if (this.mode !== mode) return;
+      this.hostFavorites = new Set(keys);
+      this.favoritesReady = true;
+      this.refreshFavorites();
+    } catch (error) {
+      if (this.mode === mode) host.onError?.(error);
+    }
+  }
+
+  private async toggleFavorite(symbol: string): Promise<void> {
+    const host = this.favoriteHost;
+    if (host) {
+      const mode = this.mode;
+      const key = host.key(symbol);
+      if (!key || !this.favoritesReady || this.favoritesBusy) return;
+      this.favoritesBusy = true;
+      // Never write an unhydrated list, or replace another device's edits.
+      // The host sets one identity and returns the authoritative list.
+      const favorite = !this.hostFavorites.has(key);
+      this.refreshFavorites(symbol);
+      this.input?.focus();
+      try {
+        const keys = await host.set(key, favorite);
+        if (this.mode === mode) this.hostFavorites = new Set(keys);
+      } catch (error) {
+        if (this.mode === mode) host.onError?.(error);
+      } finally {
+        if (this.mode === mode) {
+          this.favoritesBusy = false;
+          this.refreshFavorites(symbol);
+        }
+      }
+      return;
+    }
     if (!this.favorites) return;
     // Read the latest preference so a different pane's edits are preserved.
     this.favorites = new DrawingFavoritesStore('tcw:symbol-favorites');
     this.favorites.toggle(symbol);
-    this.shown = this.visibleRows(this.listableRows());
-    const index = this.shown.findIndex((row) => row.symbol === symbol);
-    this.selectedIndex = index >= 0 && index < this.listedCount() ? index : 0;
-    this.renderList();
+    this.refreshFavorites(symbol);
     this.input?.focus();
   }
 
@@ -856,9 +924,9 @@ export class WidgetSymbolSearch {
       return;
     }
     if (e.target !== this.input) return;
-    if (e.key === 'ArrowRight' && this.favorites && this.input?.selectionStart === this.input?.value.length) {
+    if (e.key === 'ArrowRight' && (this.favorites || this.favoriteHost) && this.input?.selectionStart === this.input?.value.length) {
       const star = this.list?.querySelectorAll<HTMLButtonElement>('.tcw-ss-star')[this.selectedIndex];
-      if (star) {
+      if (star && !star.disabled) {
         e.preventDefault();
         star.focus();
         return;

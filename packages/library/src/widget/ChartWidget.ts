@@ -16,7 +16,7 @@ import { WidgetDrawingSidebar } from './WidgetDrawingSidebar.js';
 import type { WidgetSettings } from './WidgetSettings.js';
 import { WidgetStatusBar } from './WidgetStatusBar.js';
 import type { WidgetCommandPalette } from './WidgetCommandPalette.js';
-import type { WidgetSymbolSearch, SymbolSearchFn } from './WidgetSymbolSearch.js';
+import type { WidgetSymbolSearch, SymbolSearchFn, SymbolFavoriteHost } from './WidgetSymbolSearch.js';
 import type { WidgetHotkeySheet } from './WidgetHotkeySheet.js';
 import { WidgetReplay, type ReplayHost } from './WidgetReplay.js';
 import { browserStorage, pageHidden } from './pageEnv.js';
@@ -297,6 +297,7 @@ export class ChartWidget {
     return this.commandPalettePart?.get() ?? null;
   }
   private symbolSearchPart: Lazy<WidgetSymbolSearch> | null = null;
+  private symbolFavoriteHost: SymbolFavoriteHost | undefined;
   private get symbolSearch(): WidgetSymbolSearch | null {
     return this.symbolSearchPart?.get() ?? null;
   }
@@ -2314,6 +2315,11 @@ export class ChartWidget {
     this.openSymbolSearch();
   }
 
+  /** Use host-owned market identities and preferences in the static symbol selector. */
+  setSymbolFavoriteHost(host: SymbolFavoriteHost | undefined): void {
+    this.symbolFavoriteHost = host;
+  }
+
   /** The symbol search, started from `query` (a letter typed on the chart). */
   private openSymbolSearch(query?: string): void {
     // Letters typed while its code loads add up, so none is lost; any other ask starts afresh.
@@ -2326,6 +2332,7 @@ export class ChartWidget {
         current: this.state.symbol,
         currentInfo: this.chartSymbolInfo(),
         search: this.symbolSearchFn(),
+        favoriteHost: this.symbolFavoriteHost,
         query: query === undefined ? undefined : typed,
         // Said where it can be done: letters typed on the chart open it.
         hint: this.sheetKeyOn('symbolTyping') ? this.t('symbolSearch.typeHint') : undefined,

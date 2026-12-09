@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Hosts can provide a stable favourite identity and asynchronous preference load/save through ChartWidget.setSymbolFavoriteHost; static symbol selection still picks exact tickers. Host-owned preferences do not fall back to another browser profile's local favourites.
+
 - Static symbol search lists starred favourites first, alphabetically, with a separate star action and browser-local persistence across chart panes. The remaining symbols retain catalogue order.
 
 - Chart grids can share confirmed chart settings and theme-specific appearance changes across panes and browser sessions. Shared drawing controls remember the drawing palette. The price-axis overlap switch now applies to overlay indicator value tags.
