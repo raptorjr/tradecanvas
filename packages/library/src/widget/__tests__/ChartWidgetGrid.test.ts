@@ -10,6 +10,7 @@ class FakeChart {
   selectedDrawingIds: string[] = [];
   toolStyles = new Map<string, Partial<DrawingStyle>>();
   getSelectedDrawingIds(): string[] { return this.selectedDrawingIds; }
+  getFeatures() { return { trading: false }; }
   setSelectedDrawingStyle(style: Partial<DrawingStyle>, id: string): boolean {
     const drawing = this.drawings.find(d => (d as { id: string }).id === id) as { style: DrawingStyle } | undefined;
     if (!drawing) return false;

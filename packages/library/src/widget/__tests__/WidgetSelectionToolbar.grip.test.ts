@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { WidgetSelectionToolbar, type SelectionToolbarTarget } from '../WidgetSelectionToolbar.js';
 import { EN_TRANSLATOR } from '../i18n.js';
 
