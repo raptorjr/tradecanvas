@@ -18,6 +18,8 @@ import { utcToWallTime } from './wallTime.js';
 import { isKeyTarget, isTyping, registerKeyRoot } from './keyTarget.js';
 import { applyWidgetUI, resolveWidgetUI, type ResolvedWidgetUI, type WidgetUIPreset, type WidgetUITheme } from './widgetUI.js';
 import { watchNarrow } from './narrowMode.js';
+import { type DrawingControlsState, readDrawingControls, saveDrawingControls } from './drawingControlsState.js';
+import { browserStorage } from './pageEnv.js';
 
 /** What the charts of a grid follow from each other. */
 export interface WidgetGridSync {
@@ -69,8 +71,10 @@ export interface ChartWidgetGridOptions {
   layoutPickerInToolbar?: boolean;
   /** Replace the symbol info button with a symbol-only sync toggle in the shared toolbar. Default `false`. */
   symbolSyncInToolbar?: boolean;
-  /** Show the drawing sidebar only on the active chart. Default `false`. */
+  /** Share drawing controls across the grid and show one drawing sidebar. Default `false`. */
   sharedDrawingTools?: boolean;
+  /** Optional browser-local key for remembering shared drawing controls across sessions. */
+  sharedDrawingToolsStorageKey?: string;
   /** The chart in use changed (pressed, or the grid shrank). */
   onActiveChange?: (index: number, widget: ChartWidget) => void;
   /** A chart was made: at the start, and when the grid grows. Feed it data, add indicators… */
@@ -132,6 +136,7 @@ export class ChartWidgetGrid {
   private cellsEl: HTMLDivElement;
   private sharedToolbarEl: HTMLDivElement | null = null;
   private sharedDrawingToolsEl: HTMLDivElement | null = null;
+  private sharedDrawingControls: DrawingControlsState | null = null;
   private sharedStatusBarEl: HTMLDivElement | null = null;
   private cells: Cell[] = [];
   private layout: GridLayout;
@@ -174,6 +179,9 @@ export class ChartWidgetGrid {
   constructor(container: HTMLElement, private readonly options: ChartWidgetGridOptions = {}) {
     this.layout = isGridLayout(options.layout) ? options.layout : '1x2';
     this.sync = { ...DEFAULT_GRID_SYNC, ...options.sync };
+    if (options.sharedDrawingTools && options.sharedDrawingToolsStorageKey) {
+      this.sharedDrawingControls = readDrawingControls(browserStorage(), options.sharedDrawingToolsStorageKey);
+    }
     if (options.symbolSyncInToolbar && !options.sharedToolbar) throw new Error('symbolSyncInToolbar requires sharedToolbar.');
     if (options.layoutPickerInToolbar && !options.sharedToolbar) {
       throw new Error('layoutPickerInToolbar requires sharedToolbar.');
@@ -432,6 +440,7 @@ export class ChartWidgetGrid {
       this.relayDepth--;
     }
     if (this.destroyed) return;
+    this.applySharedDrawingControls();
     this.setActive(Math.min(Math.max(0, content.active), this.cells.length - 1));
     this.renderTabs();
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -542,6 +551,16 @@ export class ChartWidgetGrid {
     // And the switches.
     if (Object.keys(this.featureSwitches).length > 0) widget.setFeatures(this.featureSwitches);
     this.wireCell(cell);
+    if (this.options.sharedDrawingTools) {
+      this.sharedDrawingControls ??= widget.getDrawingControls();
+      widget.setDrawingControls(this.sharedDrawingControls);
+      widget.onDrawingControlsChange(controls => {
+        if (this.destroyed || this.relaying) return;
+        this.sharedDrawingControls = controls;
+        this.relay(cell, other => other.setDrawingControls(controls));
+        if (this.options.sharedDrawingToolsStorageKey) saveDrawingControls(browserStorage(), this.options.sharedDrawingToolsStorageKey, controls);
+      });
+    }
     el.addEventListener('pointerdown', () => this.setActive(this.cells.indexOf(cell)), true);
     el.addEventListener('pointerenter', () => { this.hovered = cell; });
     el.addEventListener('pointerleave', () => { if (this.hovered === cell) this.hovered = null; });
@@ -641,12 +660,21 @@ export class ChartWidgetGrid {
       .catch(() => cell.widget.toast(this.t('layouts.openFailed'), 'error'))
       .finally(() => {
         this.relayDepth--;
+        if (!this.destroyed) this.applySharedDrawingControls();
         if (!this.destroyed && this.sync.drawings && this.cells.includes(cell)) {
           const source = this.cells.find(c => c !== cell && c.widget.getSymbol() === cell.widget.getSymbol());
           if (source) this.copyDrawings(source);
         }
         if (restoredOk && !this.destroyed && this.cells.includes(cell)) this.options.onChartUnpark?.(cell.widget, this.cells.indexOf(cell));
       });
+  }
+
+  /** Restore/grow must not replace the user's current shared preferences. */
+  private applySharedDrawingControls(): void {
+    const controls = this.sharedDrawingControls;
+    if (this.options.sharedDrawingTools && controls) this.quietly(() => {
+      for (const cell of this.cells) cell.widget.setDrawingControls(controls);
+    });
   }
 
   /** Drawings move in bursts (a drag): copy them once a frame. */

@@ -6,6 +6,7 @@ import { Chart } from '../Chart.js';
 import { DARK_THEME, LIGHT_THEME, MODERN_DARK_THEME, MODERN_LIGHT_THEME, indicatorSource, parseIndicatorSource } from '@tradecanvas/commons';
 import type { ActiveIndicatorInfo, ChartWidgetOptions, WidgetState, ChartSettingsState, DockPageHandle, DockPageSpec, DockPanelId } from './types.js';
 import { CHART_TYPES, DRAWING_TOOL_GROUPS, DEFAULT_SYMBOLS, DEFAULT_SETTINGS } from './widgetConfig.js';
+import type { DrawingControlsState } from './drawingControlsState.js';
 import { SETTINGS_LOOK_KEYS } from './widgetSettingsLook.js';
 import { injectWidgetStyles, removeWidgetStyles } from './WidgetStyles.js';
 import { WidgetToolbar } from './WidgetToolbar.js';
@@ -980,6 +981,7 @@ export class ChartWidget {
       if (tool === this.state.activeTool) return;
       this.state = { ...this.state, activeTool: tool };
       this.updateUI();
+      this.notifyDrawingControls();
     });
     // The eraser and the zoom tool turn themselves off (Escape, a tool picked, a zoom done).
     this.chart.on('toolModeChange', (e) => {
@@ -3249,14 +3251,12 @@ export class ChartWidget {
   }
 
   private handleDrawingTool(tool: DrawingToolType): void {
-    this.state = { ...this.state, activeTool: tool };
     this.chart.setDrawingTool(tool);
     this.updateUI();
   }
 
   /** The cursor button: no tool, no eraser, no zoom box. */
   private handleCancelDrawing(): void {
-    this.state = { ...this.state, activeTool: null };
     this.chart.setDrawingTool(null);
     this.chart.setEraserMode(false);
     this.chart.setZoomAreaMode(false);
@@ -3268,6 +3268,7 @@ export class ChartWidget {
     this.state = { ...this.state, stayInDrawing };
     this.chart.setStayInDrawingMode(stayInDrawing);
     this.updateUI();
+    this.notifyDrawingControls();
   }
 
   /** The magnet's strength its menu last chose: the button turns it on at it. */
@@ -3288,6 +3289,49 @@ export class ChartWidget {
     this.state = { ...this.state, magnetEnabled: mode !== 'off', magnetStrong: mode === 'strong' };
     this.chart.setDrawingMagnetMode(mode);
     this.updateUI();
+    this.notifyDrawingControls();
+  }
+
+  private drawingControlsListeners = new Set<(state: DrawingControlsState) => void>();
+  private applyingDrawingControls = false;
+
+  /** Drawing tool preferences, separate from the drawings themselves. */
+  getDrawingControls(): DrawingControlsState {
+    return {
+      tool: this.state.activeTool,
+      magnet: this.state.magnetEnabled ? (this.state.magnetStrong ? 'strong' : 'weak') : 'off',
+      magnetStrength: this.magnetStrength,
+      stay: this.state.stayInDrawing,
+    };
+  }
+
+  /** Update shared controls without resetting an unchanged in-progress tool. */
+  setDrawingControls(controls: DrawingControlsState): void {
+    this.applyingDrawingControls = true;
+    try {
+      this.magnetStrength = controls.magnetStrength;
+      if (this.state.stayInDrawing !== controls.stay) {
+        this.state = { ...this.state, stayInDrawing: controls.stay };
+        this.chart.setStayInDrawingMode(controls.stay);
+      }
+      if (this.getDrawingControls().magnet !== controls.magnet) this.applyMagnet(controls.magnet);
+      if (this.state.activeTool !== controls.tool) this.chart.setDrawingTool(controls.tool);
+      this.updateUI();
+    } finally {
+      this.applyingDrawingControls = false;
+    }
+  }
+
+  onDrawingControlsChange(listener: (state: DrawingControlsState) => void): () => void {
+    this.drawingControlsListeners.add(listener);
+    return () => { this.drawingControlsListeners.delete(listener); };
+  }
+
+  private notifyDrawingControls(): void {
+    if (!this.applyingDrawingControls) {
+      const state = this.getDrawingControls();
+      for (const listener of this.drawingControlsListeners) listener(state);
+    }
   }
 
   private handleToggleTheme(): void {

@@ -28,6 +28,13 @@ class FakeChart {
   }
   setCrosshairTime(time: number | null): void { this.crosshair.push(time); }
   setVisibleRange(from: number, to: number): void { this.ranges.push([from, to]); }
+  tool: string | null = null;
+  magnet = 'off';
+  stay = false;
+  setDrawingTool(tool: string | null): void { if (this.tool !== tool) { this.tool = tool; this.emit('drawingToolChange', { tool }); } }
+  getDrawingTool(): string | null { return this.tool; }
+  setDrawingMagnetMode(mode: string): void { this.magnet = mode; }
+  setStayInDrawingMode(stay: boolean): void { this.stay = stay; }
   getDrawings(): unknown[] { return this.drawings; }
   setDrawings(d: unknown[]): void { this.drawings = d; }
   saveState(): string { return JSON.stringify({ version: 2, chartType: 'candlestick', drawings: this.drawings }); }
@@ -716,5 +723,40 @@ describe('shared toolbar symbol sync', () => {
     expect(activeToolbar().querySelectorAll('[data-role="symbolSync"]')).toHaveLength(1);
     grid.setActive(2);
     expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('shared drawing controls', () => {
+  it('shares selection across different symbols and clears every pane after completion', () => {
+    make({ sharedDrawingTools: true, layouts: false });
+    charts()[0].setDrawingTool('trendLine');
+    expect(charts().map(c => c.tool)).toEqual(['trendLine', 'trendLine']);
+    grid.setActive(1);
+    charts()[1].setDrawingTool(null);
+    expect(charts().map(c => c.tool)).toEqual([null, null]);
+    expect(charts().map(c => c.drawings)).toEqual([[], []]);
+  });
+  it('persists active tool, magnet, remembered strength and stay across new grids', () => {
+    const options = { sharedDrawingTools: true, sharedDrawingToolsStorageKey: 'fixture:draw', layouts: false } as const;
+    make(options);
+    charts()[0].setDrawingTool('horizontalLine');
+    const widget = grid.getWidget(0)!;
+    (widget as unknown as { setMagnetStrength(s: 'strong'): void }).setMagnetStrength('strong');
+    (widget as unknown as { handleToggleMagnet(): void }).handleToggleMagnet();
+    (widget as unknown as { handleToggleStayInDrawing(): void }).handleToggleStayInDrawing();
+    expect(grid.getWidget(1)!.getDrawingControls()).toEqual({tool:'horizontalLine',magnet:'off',magnetStrength:'strong',stay:true});
+    grid.destroy();
+    make(options);
+    expect(charts().map(c=>c.tool)).toEqual(['horizontalLine','horizontalLine']);
+    expect(charts().every(c=>c.stay)).toBe(true);
+    (grid.getWidget(1)! as unknown as { handleToggleMagnet(): void }).handleToggleMagnet();
+    expect(charts().map(c=>c.magnet)).toEqual(['strong','strong']);
+    grid.setLayout('1x3');
+    expect(charts().every(c=>c.tool==='horizontalLine'&&c.magnet==='strong'&&c.stay)).toBe(true);
+  });
+  it('does not share tools without the shared drawing toolbar', () => {
+    make({ layouts: false });
+    charts()[0].setDrawingTool('trendLine');
+    expect(charts()[1].tool).toBeNull();
   });
 });
