@@ -1,7 +1,7 @@
 import { widgetIndicatorLabel } from './indicatorInputWords.js';
 import { WidgetContextMenu, type ContextMenuEntry } from './WidgetContextMenu.js';
 import { type IndicatorLegendPane, type IndicatorLegendRow, type PaneAction } from './WidgetIndicatorLegend.js';
-import { indicatorPointAt, legendValues } from './legendValues.js';
+import { indicatorPointAt, legendValues, atrReadout } from './legendValues.js';
 import { compareLegendRows } from './compareLegend.js';
 import { coarsePointer } from './formControls.js';
 import { pickHostItem, withHostItems } from './hostMenus.js';
@@ -160,17 +160,22 @@ export class WidgetLegendView {
       const offChartType = ind.visible && ind.offChartType === true;
       const offInterval = ind.visible && ind.shown === false && !offChartType;
       const values = offInterval || offChartType ? [] : legendValues(ind.descriptor, point, style?.colors ?? [], style?.plots);
+      const format = (value: number) => ind.descriptor.legendValueFormat === 'volume' ? formatVolumeLoc(value, locale)
+        : this.host.indicatorValueText(value, pane === null && !ind.descriptor.independentScale && readsChartPrices(ind), locale);
+      // ATR is used for current risk sizing, not just inspecting history.
+      // Its first figure stays current, with the hovered bar in parentheses.
+      const readout = ind.id === 'atr' && !offInterval && !offChartType
+        ? atrReadout(legendValues(ind.descriptor, ind.descriptor.legendPoint
+          ? this.host.chart.getIndicatorLegendPoint(ind.instanceId, null)
+          : indicatorPointAt(this.host.chart.getIndicatorOutput(ind.instanceId, { drawn: true })?.series, null), style?.colors ?? [], style?.plots), values, hover !== null && hover < last, format)
+        : values.map(v => ({ text: format(v.value), color: v.color }));
       return {
         instanceId: ind.instanceId,
         label: widgetIndicatorLabel(ind, this.host.t),
         visible: ind.visible,
         offInterval,
         offChartType,
-        values: values.map((v) => ({
-          text: ind.descriptor.legendValueFormat === 'volume' ? formatVolumeLoc(v.value, locale)
-            : this.host.indicatorValueText(v.value, pane === null && !ind.descriptor.independentScale && readsChartPrices(ind), locale),
-          color: v.color,
-        })),
+        values: readout,
         pane: pane
           ? {
             x: pane.x + inset,

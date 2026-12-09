@@ -1132,8 +1132,10 @@ export class ChartWidget {
     this.drawingSettingsPart = this.lazyPart(DIALOGS.drawingSettings, ({ WidgetDrawingSettings }) => new WidgetDrawingSettings(this.root, {
       onBegin: (id) => this.chart.beginDrawingEdit(id),
       onChange: (id, patch) => this.chart.updateDrawing(id, patch),
-      onEnd: (id, cancel) => {
+      onEnd: (id, cancel, changedStyle) => {
         this.chart.endDrawingEdit(id, { cancel });
+        const drawing = this.chart.getDrawings().find(d => d.id === id);
+        if (!cancel && drawing && !drawing.locked && changedStyle) this.rememberDrawingStyle(drawing.type, changedStyle);
         // Cancel on the words of a text just drawn takes the text back.
         if (cancel && id === this.drawingEdit.justDrawnText) this.chart.takeBackDrawing(id);
         this.drawingEdit.justDrawnText = null;
@@ -1242,6 +1244,13 @@ export class ChartWidget {
     for (const listener of this.drawingDefaultListeners) listener(type, checkedOptions, clean);
   }
 
+  /** Remember explicit appearance edits for the same tool, not the drawing's text, geometry or options. */
+  private rememberDrawingStyle(type: DrawingToolType, patch: Partial<DrawingStyle>): void {
+    const clean = drawingPaletteStyle(patch);
+    if (!Object.keys(clean).length) return;
+    this.saveDrawingDefault(type, this.chart.getDrawingToolDefaults(type), { ...this.toolDrawingStyles[type], ...clean });
+  }
+
   /** The drawing's and the chart's menus, its toolbar when selected, undo and redo, and typing an interval. */
   private wireChartMenus(): void {
     // Right-click on a drawing: settings, alert, order, group, lock, hide, delete.
@@ -1256,10 +1265,12 @@ export class ChartWidget {
       onStyle: (patch) => {
         for (const id of this.chart.getSelectedDrawingIds()) {
           // A text without a box shows a fill only once its background is on: picking one turns it on.
-          const type = this.chart.getDrawings().find((d) => d.id === id)?.type;
-          const layout = type ? TEXT_LAYOUTS[type] : undefined;
+          const drawing = this.chart.getDrawings().find((d) => d.id === id);
+          if (!drawing || drawing.locked) continue;
+          const layout = TEXT_LAYOUTS[drawing.type];
           const own = patch.fillColor !== undefined && layout && !layout.box ? { ...patch, textBackground: true } : patch;
           this.chart.setSelectedDrawingStyle(own, id);
+          this.rememberDrawingStyle(drawing.type, own);
         }
         this.drawingEdit.updateSelectionToolbar();
       },

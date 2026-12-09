@@ -1095,6 +1095,10 @@ describe('static symbol favourites', () => {
     star('MNQZ6').click();
     star('MGCG7').click();
     expect(rowText()).toEqual(['MGCG7', 'MNQZ6', 'ESZ6', 'GCG7']);
+    expect(rows().filter(row => row.classList.contains('tcw-ss-favorites-end')).map(row => row.dataset.symbol)).toEqual(['ESZ6']);
+    type('MGCG7');
+    expect(rows().some(row => row.classList.contains('tcw-ss-favorites-end'))).toBe(false);
+    type('');
     expect(star('MGCG7').getAttribute('aria-pressed')).toBe('true');
     expect(picked).toEqual([]);
     expect(search.isOpen()).toBe(true);
@@ -1103,6 +1107,7 @@ describe('static symbol favourites', () => {
     expect(star('MGCG7').getAttribute('aria-pressed')).toBe('false');
     star('MNQZ6').click();
     expect(rowText()).toEqual(['ESZ6', 'GCG7', 'MGCG7', 'MNQZ6']);
+    expect(rows().some(row => row.classList.contains('tcw-ss-favorites-end'))).toBe(false);
   });
 
   it('remembers favourites in another pane and only lists matching available symbols', () => {

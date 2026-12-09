@@ -644,7 +644,13 @@ export class WidgetSymbolSearch {
     const quoted = listed.some((row) => hasQuote(row.info));
     results.classList.toggle('tcw-ss--quoted', quoted);
     if (this.columns) this.fillColumns(this.columns, quoted);
-    list.replaceChildren(...listed.map((row, i) => this.row(row, i, query, comparing && onChart.has(row.symbol), quoted)));
+    list.replaceChildren(...listed.map((row, i) => {
+      const el = this.row(row, i, query, comparing && onChart.has(row.symbol), quoted);
+      // A visual divider on the first ordinary row keeps listbox children,
+      // keyboard indices and the shared column layout unchanged.
+      el.classList.toggle('tcw-ss-favorites-end', i > 0 && this.isFavorite(listed[i - 1].symbol) && !this.isFavorite(row.symbol));
+      return el;
+    }));
     const note = this.shown.length === 0 ? this.emptyNote(typed, comparing) : this.moreNote(this.shown.length - listed.length);
     results.replaceChildren(...(this.columns ? [this.columns] : []), ...before, list, ...(note ? [note] : []));
     if (this.live) this.live.textContent = this.shown.length === 0 ? note?.textContent ?? '' : '';

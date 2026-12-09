@@ -849,6 +849,11 @@
 .tcw-ss-star[aria-pressed='true'] svg path {
   fill: currentColor;
 }
+.tcw-ss-row.tcw-ss-favorites-end {
+  margin-block-start: var(--tcw-space-2);
+  padding-block-start: var(--tcw-space-2);
+  border-block-start: 1px solid var(--tcw-divider);
+}
 
 /* The heads stay at the top while the rows scroll under them. */
 .tcw-ss-columns {

@@ -62,7 +62,7 @@ export interface DrawingSettingsCallbacks {
   /** An edit, shown on the chart at once. */
   onChange: (id: string, patch: DrawingSettingsPatch) => void;
   /** OK keeps the edits; Cancel, Escape or the close button put the drawing back. */
-  onEnd: (id: string, cancel: boolean) => void;
+  onEnd: (id: string, cancel: boolean, changedStyle?: Partial<DrawingStyle>) => void;
   /** An anchor's time as the date and time fields show it (the chart's zone), and back. */
   toWallTime: (time: number) => { date: string; time: string };
   fromWallTime: (date: string, time: string) => number | null;
@@ -234,7 +234,18 @@ export class WidgetDrawingSettings {
     this.target = null;
     this.menu?.close();
     this.backdrop.hidden = true;
-    this.callbacks.onEnd(target.id, cancel);
+    const changedStyle: Partial<DrawingStyle> = {};
+    if (!cancel) {
+      // Only appearance fields deliberately edited in this dialog become
+      // future tool preferences. Never copy text or coordinates.
+      const fields = ['color', 'lineWidth', 'lineStyle', 'fillColor', 'textColor', 'textBackground'] as const;
+      for (const field of fields) {
+        if (this.style[field] !== target.style[field] && this.style[field] !== undefined) {
+          Object.assign(changedStyle, { [field]: this.style[field] });
+        }
+      }
+    }
+    this.callbacks.onEnd(target.id, cancel, changedStyle);
     if (this.returnFocus?.isConnected) this.returnFocus.focus();
     this.returnFocus = null;
   }

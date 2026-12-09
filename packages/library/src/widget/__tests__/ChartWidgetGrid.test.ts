@@ -7,6 +7,17 @@ import { memoryLayouts, type LayoutStorage } from '../../state/layoutStorage.js'
 class FakeChart {
   static all: FakeChart[] = [];
   drawings: unknown[] = [];
+  selectedDrawingIds: string[] = [];
+  toolStyles = new Map<string, Partial<DrawingStyle>>();
+  getSelectedDrawingIds(): string[] { return this.selectedDrawingIds; }
+  setSelectedDrawingStyle(style: Partial<DrawingStyle>, id: string): boolean {
+    const drawing = this.drawings.find(d => (d as { id: string }).id === id) as { style: DrawingStyle } | undefined;
+    if (!drawing) return false;
+    Object.assign(drawing.style, style);
+    return true;
+  }
+  getDrawingToolDefaults(): Record<string, never> { return {}; }
+  setDrawingToolStyle(type: string, style: Partial<DrawingStyle>): void { this.toolStyles.set(type, { ...style }); }
   crosshair: (number | null)[] = [];
   ranges: [number, number][] = [];
   data = [{ time: 100 }, { time: 200 }, { time: 300 }];
@@ -33,7 +44,7 @@ class FakeChart {
   stay = false;
   drawingStyle = { color: '#4c8dff', lineWidth: 1, lineStyle: 'solid' } as DrawingStyle;
   setDrawingStyle(style: Partial<DrawingStyle>): void { Object.assign(this.drawingStyle, style); }
-  getDrawingStyle(): DrawingStyle { return { ...this.drawingStyle }; }
+  getDrawingStyle(): DrawingStyle { return { ...this.drawingStyle, ...(this.tool ? this.toolStyles.get(this.tool) : undefined) }; }
   setDrawingTool(tool: string | null): void { if (this.tool !== tool) { this.tool = tool; this.emit('drawingToolChange', { tool }); } }
   getDrawingTool(): string | null { return this.tool; }
   setDrawingMagnetMode(mode: string): void { this.magnet = mode; }
@@ -751,6 +762,26 @@ describe('shared drawing controls', () => {
     make(options);
     grid.setLayout('1x3');
     for (const chart of charts()) expect(chart.getDrawingStyle()).toMatchObject(expected);
+  });
+  it('remembers the colour chosen on a selected drawing for new drawings of that tool, other panes and a reopened grid', () => {
+    const options = { sharedDrawingTools: true, layouts: false } as const;
+    make(options);
+    const chart = charts()[0];
+    chart.drawings = [{ id: 'd1', type: 'horizontalLine', style: { color: '#4c8dff' } }, { id: 'd2', type: 'horizontalLine', style: { color: '#4c8dff' } }];
+    chart.selectedDrawingIds = ['d1'];
+    const widget = grid.getWidget(0)!;
+    const selection = (widget as unknown as { drawingEdit: { selectionToolbar: { callbacks: { onStyle(patch: Partial<DrawingStyle>): void } } } }).drawingEdit.selectionToolbar;
+    selection.callbacks.onStyle({ color: '#e8505b' });
+    expect(chart.drawings[0]).toMatchObject({ style: { color: '#e8505b' } });
+    expect(chart.drawings[1]).toMatchObject({ style: { color: '#4c8dff' } });
+    chart.setDrawingTool('horizontalLine');
+    expect(charts().map(c => c.getDrawingStyle().color)).toEqual(['#e8505b', '#e8505b']);
+    grid.destroy();
+    make(options);
+    charts()[0].setDrawingTool('horizontalLine');
+    expect(charts().every(c => c.getDrawingStyle().color === '#e8505b')).toBe(true);
+    charts()[0].setDrawingTool('trendLine');
+    expect(charts().every(c => c.getDrawingStyle().color === '#4c8dff')).toBe(true);
   });
   it('shares selection across different symbols and clears every pane after completion', () => {
     make({ sharedDrawingTools: true, layouts: false });

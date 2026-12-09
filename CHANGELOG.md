@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Separate favourite and ordinary symbols with a subtle divider only when both groups are visible. Keep current ATR in its legend and append the historical crosshair reading in parentheses. Confirmed drawing appearance edits now remember the changed fields for future drawings of the same tool, shared across panes, without changing other existing drawings or copying text and coordinates.
+
 - Hosts can provide a stable favourite identity and asynchronous preference load/save through ChartWidget.setSymbolFavoriteHost; static symbol selection still picks exact tickers. Host-owned preferences do not fall back to another browser profile's local favourites.
 
 - Static symbol search lists starred favourites first, alphabetically, with a separate star action and browser-local persistence across chart panes. The remaining symbols retain catalogue order.
