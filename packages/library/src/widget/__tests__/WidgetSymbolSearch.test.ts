@@ -22,6 +22,7 @@ const chips = () => [...host.querySelectorAll<HTMLButtonElement>('.tcw-ss-type')
 
 beforeEach(() => {
   vi.useFakeTimers();
+  localStorage.removeItem('tcw:symbol-favorites');
   host = document.createElement('div');
   opener = document.createElement('button');
   document.body.append(host, opener);
@@ -747,7 +748,7 @@ describe('WidgetSymbolSearch symbols given with their info', () => {
   it('lays every row out in the same cells, empty where nothing was said', () => {
     search.open({ symbols: [{ symbol: 'VNM', description: 'Vinamilk', exchange: 'HOSE', type: 'stock' }, 'FPT'], current: '' });
     for (const row of rows()) {
-      expect([...row.children].map((c) => c.className)).toEqual(['tcw-ss-badge', 'tcw-ss-symbol', 'tcw-ss-desc-cell', 'tcw-ss-kind', 'tcw-ss-exchange']);
+      expect([...row.children].map((c) => c.className)).toEqual(['tcw-ss-leading', 'tcw-ss-symbol', 'tcw-ss-desc-cell', 'tcw-ss-kind', 'tcw-ss-exchange']);
       expect(row.querySelector('.tcw-ss-badge')?.getAttribute('aria-hidden')).toBe('true');
     }
   });
@@ -794,7 +795,7 @@ describe('WidgetSymbolSearch symbols given with their info', () => {
     const badge = rows()[0].querySelector<HTMLElement>('.tcw-ss-badge')!;
     expect(badge.tagName).toBe('SPAN');
     expect(badge.textContent).toBe('A');
-    expect(rows()[0].firstElementChild).toBe(badge);
+    expect(rows()[0].querySelector('.tcw-ss-leading')?.lastElementChild).toBe(badge);
   });
 });
 
@@ -1082,5 +1083,53 @@ describe('WidgetSymbolSearch quotes', () => {
     // Its exchange, a word the feed told of, stays; its price of then does not.
     expect(cells('tcw-ss-exchange')).toEqual(['Binance']);
     expect(host.querySelector('.tcw-ss-last')).toBeNull();
+  });
+});
+
+describe('static symbol favourites', () => {
+  const star = (symbol: string) => rows().find((row) => row.dataset.symbol === symbol)!.querySelector<HTMLButtonElement>('.tcw-ss-star')!;
+
+  it('stars without selecting, sorts favourites, and returns unstarred symbols to their catalogue position', () => {
+    search.open({ symbols: ['ESZ6', 'GCG7', 'MGCG7', 'MNQZ6'], current: 'ESZ6' });
+    expect(star('MNQZ6').getAttribute('aria-pressed')).toBe('false');
+    star('MNQZ6').click();
+    star('MGCG7').click();
+    expect(rowText()).toEqual(['MGCG7', 'MNQZ6', 'ESZ6', 'GCG7']);
+    expect(star('MGCG7').getAttribute('aria-pressed')).toBe('true');
+    expect(picked).toEqual([]);
+    expect(search.isOpen()).toBe(true);
+    star('MGCG7').click();
+    expect(rowText()).toEqual(['MNQZ6', 'ESZ6', 'GCG7', 'MGCG7']);
+    expect(star('MGCG7').getAttribute('aria-pressed')).toBe('false');
+    star('MNQZ6').click();
+    expect(rowText()).toEqual(['ESZ6', 'GCG7', 'MGCG7', 'MNQZ6']);
+  });
+
+  it('remembers favourites in another pane and only lists matching available symbols', () => {
+    search.open({ symbols: ['ESZ6', 'MGCG7', 'MNQZ6'], current: '' });
+    star('MNQZ6').click();
+    star('MGCG7').click();
+    search.close();
+    const other = new WidgetSymbolSearch({ onPick: (s) => picked.push(s), onClose: () => {} }, () => host);
+    try {
+      other.open({ symbols: ['ESZ6', 'MGCG7', 'MNQZ6'], current: '' });
+      expect(rowText()).toEqual(['MGCG7', 'MNQZ6', 'ESZ6']);
+      type('MNQ');
+      expect(rowText()).toEqual(['MNQZ6']);
+      expect(star('MNQZ6').getAttribute('aria-pressed')).toBe('true');
+      other.close();
+      other.open({ symbols: ['ESZ6', 'MGCG7'], current: '' });
+      expect(rowText()).toEqual(['MGCG7', 'ESZ6']);
+    } finally {
+      other.destroy();
+    }
+  });
+
+  it('keeps remote search and compare behaviour unchanged', () => {
+    search.open({ symbols: ['ESZ6'], current: '', search: async () => results });
+    expect(host.querySelector('.tcw-ss-star')).toBeNull();
+    search.close();
+    search.openCompare({ symbols: ['ESZ6'], current: '', ways: [{ id: 'percent', label: 'Percent' }], way: 'percent', compared: [], onAdd: () => {}, onRemove: () => {} });
+    expect(host.querySelector('.tcw-ss-star')).toBeNull();
   });
 });

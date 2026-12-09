@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Static symbol search lists starred favourites first, alphabetically, with a separate star action and browser-local persistence across chart panes. The remaining symbols retain catalogue order.
+
 - Chart grids can share confirmed chart settings and theme-specific appearance changes across panes and browser sessions. Shared drawing controls remember the drawing palette. The price-axis overlap switch now applies to overlay indicator value tags.
 
 - Chart, indicator and drawing color controls share a compact swatch palette with custom colors and opacity. Price-pane overlay indicators can read the measured legend extent to keep their labels clear of chart information.

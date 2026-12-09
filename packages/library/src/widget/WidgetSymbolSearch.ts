@@ -10,6 +10,7 @@ import { createSymbolBadge } from './symbolBadge.js';
 import { createSymbolCell, venueName } from './symbolCell.js';
 import { foldMarks, scoreSymbol, symbolQuery } from './symbolMatch.js';
 import { SymbolSearchFilters } from './symbolSearchFilters.js';
+import { DrawingFavoritesStore } from './DrawingFavoritesStore.js';
 
 export interface SymbolSearchCallbacks {
   onPick: (symbol: string) => void;
@@ -187,6 +188,7 @@ export class WidgetSymbolSearch {
   private way = '';
   private selectedIndex = 0;
   private searchFn: SymbolSearchFn | null = null;
+  private favorites: DrawingFavoritesStore | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private searchAbort: AbortController | null = null;
   private status: 'idle' | 'searching' | 'failed' = 'idle';
@@ -262,6 +264,8 @@ export class WidgetSymbolSearch {
     this.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.mode = mode;
     this.searchFn = mode.start.search ?? null;
+    // Keep the feed's ranked remote searches and compare dialog unchanged.
+    this.favorites = mode.kind === 'search' && !this.searchFn ? new DrawingFavoritesStore('tcw:symbol-favorites') : null;
     this.status = 'idle';
     this.learnGiven(mode);
     this.build(mode);
@@ -579,7 +583,12 @@ export class WidgetSymbolSearch {
    */
   private visibleRows(listable: readonly Row[]): Row[] {
     const filters = this.filters;
-    return filters ? listable.filter((r) => filters.passes(filterInfo(r), this.rowsGiven)) : [...listable];
+    const rows = filters ? listable.filter((r) => filters.passes(filterInfo(r), this.rowsGiven)) : [...listable];
+    if (!this.favorites) return rows;
+    const pinned = new Set(this.favorites.list());
+    const favorites = rows.filter((r) => pinned.has(r.symbol)).sort((a, b) => a.symbol.localeCompare(b.symbol, 'en'));
+    // Preserve the host catalogue's order, or match ranking when typing.
+    return [...favorites, ...rows.filter((r) => !pinned.has(r.symbol))];
   }
 
   // --- Drawing ---
@@ -671,7 +680,27 @@ export class WidgetSymbolSearch {
     // The exchange the feed names, else the venue before the ticker, which the symbol cell leaves out.
     const exchange = this.tag('tcw-ss-exchange', exchangeOf(row));
     kind.dir = exchange.dir = 'auto';
-    el.append(createSymbolBadge(row.symbol, row.info), createSymbolCell(row.symbol, query), this.descriptionCell(row), kind, exchange);
+    const badge = createSymbolBadge(row.symbol, row.info);
+    if (this.favorites) {
+      const leading = document.createElement('span');
+      leading.className = 'tcw-ss-leading';
+      const star = document.createElement('button');
+      star.type = 'button';
+      star.className = 'tcw-ss-star';
+      star.tabIndex = -1;
+      star.setAttribute('aria-label', `${this.t('indicatorPicker.favorite')}: ${row.symbol}`);
+      star.setAttribute('aria-pressed', String(this.favorites.has(row.symbol)));
+      star.innerHTML = createIcon('star', 14);
+      star.addEventListener('click', (event) => {
+        event.stopPropagation();
+        this.toggleFavorite(row.symbol);
+      });
+      leading.append(star, badge);
+      el.appendChild(leading);
+    } else {
+      el.appendChild(badge);
+    }
+    el.append(createSymbolCell(row.symbol, query), this.descriptionCell(row), kind, exchange);
     if (quoted) el.append(...this.quoteCells(row.info));
     if (isCurrent || onChart) {
       const check = document.createElement('span');
@@ -688,6 +717,18 @@ export class WidgetSymbolSearch {
       this.markSelection();
     });
     return el;
+  }
+
+  private toggleFavorite(symbol: string): void {
+    if (!this.favorites) return;
+    // Read the latest preference so a different pane's edits are preserved.
+    this.favorites = new DrawingFavoritesStore('tcw:symbol-favorites');
+    this.favorites.toggle(symbol);
+    this.shown = this.visibleRows(this.listableRows());
+    const index = this.shown.findIndex((row) => row.symbol === symbol);
+    this.selectedIndex = index >= 0 && index < this.listedCount() ? index : 0;
+    this.renderList();
+    this.input?.focus();
   }
 
   /** A row's last price and day's change, each a cell, blank where it has none; the change in its tone. */
@@ -809,7 +850,20 @@ export class WidgetSymbolSearch {
       return;
     }
     keepTabInside(e, modal);
+    if (e.target instanceof HTMLElement && e.target.classList.contains('tcw-ss-star') && e.key === 'ArrowLeft') {
+      e.preventDefault();
+      this.input?.focus();
+      return;
+    }
     if (e.target !== this.input) return;
+    if (e.key === 'ArrowRight' && this.favorites && this.input?.selectionStart === this.input?.value.length) {
+      const star = this.list?.querySelectorAll<HTMLButtonElement>('.tcw-ss-star')[this.selectedIndex];
+      if (star) {
+        e.preventDefault();
+        star.focus();
+        return;
+      }
+    }
     const count = this.listedCount();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
