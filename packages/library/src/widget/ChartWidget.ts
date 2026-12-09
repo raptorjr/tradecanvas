@@ -3302,6 +3302,7 @@ export class ChartWidget {
       magnet: this.state.magnetEnabled ? (this.state.magnetStrong ? 'strong' : 'weak') : 'off',
       magnetStrength: this.magnetStrength,
       stay: this.state.stayInDrawing,
+      recentTools: this.sidebar?.getRecentTools() ?? [],
     };
   }
 
@@ -3310,6 +3311,7 @@ export class ChartWidget {
     this.applyingDrawingControls = true;
     try {
       this.magnetStrength = controls.magnetStrength;
+      this.sidebar?.setRecentTools(controls.recentTools);
       if (this.state.stayInDrawing !== controls.stay) {
         this.state = { ...this.state, stayInDrawing: controls.stay };
         this.chart.setStayInDrawingMode(controls.stay);

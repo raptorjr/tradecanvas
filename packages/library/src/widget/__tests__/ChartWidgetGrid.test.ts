@@ -744,7 +744,8 @@ describe('shared drawing controls', () => {
     (widget as unknown as { setMagnetStrength(s: 'strong'): void }).setMagnetStrength('strong');
     (widget as unknown as { handleToggleMagnet(): void }).handleToggleMagnet();
     (widget as unknown as { handleToggleStayInDrawing(): void }).handleToggleStayInDrawing();
-    expect(grid.getWidget(1)!.getDrawingControls()).toEqual({tool:'horizontalLine',magnet:'off',magnetStrength:'strong',stay:true});
+    expect(grid.getWidget(1)!.getDrawingControls()).toMatchObject({tool:'horizontalLine',magnet:'off',magnetStrength:'strong',stay:true});
+    expect(grid.getWidget(1)!.getDrawingControls().recentTools).toContain('horizontalLine');
     grid.destroy();
     make(options);
     expect(charts().map(c=>c.tool)).toEqual(['horizontalLine','horizontalLine']);
@@ -753,6 +754,11 @@ describe('shared drawing controls', () => {
     expect(charts().map(c=>c.magnet)).toEqual(['strong','strong']);
     grid.setLayout('1x3');
     expect(charts().every(c=>c.tool==='horizontalLine'&&c.magnet==='strong'&&c.stay)).toBe(true);
+    charts()[1].setDrawingTool(null);
+    grid.destroy();
+    make(options);
+    expect(charts().every(c=>c.tool===null)).toBe(true);
+    expect(grid.getWidgets().every(w=>w.getDrawingControls().recentTools.includes('horizontalLine'))).toBe(true);
   });
   it('does not share tools without the shared drawing toolbar', () => {
     make({ layouts: false });

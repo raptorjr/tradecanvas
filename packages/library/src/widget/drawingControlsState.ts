@@ -7,6 +7,8 @@ export interface DrawingControlsState {
   magnet: 'off' | 'weak' | 'strong';
   magnetStrength: 'weak' | 'strong';
   stay: boolean;
+  /** Most recently selected tool in each toolbar group, even after completion. */
+  recentTools: DrawingToolType[];
 }
 export function readDrawingControls(storage: Storage | null, key: string): DrawingControlsState | null {
   try {
@@ -15,7 +17,8 @@ export function readDrawingControls(storage: Storage | null, key: string): Drawi
     const tool = DRAWING_TOOL_GROUPS.some(group => group.tools.some(t => t.value === raw.tool)) ? raw.tool as DrawingToolType : null;
     const magnet = raw.magnet === 'strong' || raw.magnet === 'weak' ? raw.magnet : 'off';
     const magnetStrength = magnet === 'strong' || magnet === 'off' && raw.magnetStrength === 'strong' ? 'strong' : 'weak';
-    return { tool, magnet, magnetStrength, stay: raw.stay === true };
+    const recentTools = DRAWING_TOOL_GROUPS.map(group => group.tools.find(t => Array.isArray(raw.recentTools) && raw.recentTools.includes(t.value))?.value ?? group.tools[0].value);
+    return { tool, magnet, magnetStrength, stay: raw.stay === true, recentTools };
   } catch { return null; }
 }
 export function saveDrawingControls(storage: Storage | null, key: string, state: DrawingControlsState): void {
