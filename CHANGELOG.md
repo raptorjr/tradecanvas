@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Chart grids can share confirmed chart settings and theme-specific appearance changes across panes and browser sessions. Shared drawing controls remember the drawing palette. The price-axis overlap switch now applies to overlay indicator value tags.
+
 - Chart, indicator and drawing color controls share a compact swatch palette with custom colors and opacity. Price-pane overlay indicators can read the measured legend extent to keep their labels clear of chart information.
 
 - Editing an existing drawing's appearance now synchronizes its style across same-symbol charts and persists the change. A separate lower-right return-to-latest-bar button appears when the newest displayed bar is offscreen, preserving zoom when clicked.

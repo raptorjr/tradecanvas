@@ -757,6 +757,9 @@ export class RenderEngine {
       ? (v: number) => priceScaleText(v, viewport, 2, locale)
       : ctx.formatPrice ?? ((v: number) => formatPrice(v, 2, locale));
     const labels: AxisValueLabel[] = values.map((v) => ({ y: priceToY(v.value, viewport), text: format(v.value), color: v.color }));
+    if (ctx.alignAxisLabels === false) {
+      return labels.filter(({ y }) => y >= chartRect.y && y <= chartRect.y + chartRect.height);
+    }
     return layoutAxisValueLabels(labels, { top: chartRect.y, bottom: chartRect.y + chartRect.height }, fixed);
   }
 

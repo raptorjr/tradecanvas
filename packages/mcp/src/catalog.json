@@ -7322,6 +7322,12 @@
         "kind": "string"
       },
       {
+        "name": "sharedSettingsStorageKey",
+        "type": "string",
+        "doc": "Opt in to shared chart settings and keep confirmed changes under this browser-local key.",
+        "kind": "string"
+      },
+      {
         "name": "onActiveChange",
         "type": "(index: number, widget: ChartWidget) => void",
         "doc": "The chart in use changed (pressed, or the grid shrank).",

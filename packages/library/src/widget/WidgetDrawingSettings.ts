@@ -71,7 +71,7 @@ export interface DrawingSettingsCallbacks {
   /** The market's smallest price step, for the price fields' arrows. */
   priceStep?: () => number;
   /** Make these the options new drawings of the tool start with. */
-  onSaveDefault?: (type: DrawingToolType, options: DrawingOptions) => void;
+  onSaveDefault?: (type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>) => void;
   /** Saved templates: listed and deleted in the Template menu, and "Save as template…" (which asks for a name). */
   templates?: {
     list: (type: DrawingToolType) => DrawingStyleTemplate[];
@@ -425,7 +425,7 @@ export class WidgetDrawingSettings {
     // From the button's top: in the footer there is no room below, so it opens above the button.
     this.menu.open(entries, at.left - box.left, at.top - box.top, (id) => {
       if (id === 'save') store?.save({ type: target.type, style: { ...this.style }, options: structuredClone(this.options) });
-      else if (id === 'default') this.callbacks.onSaveDefault?.(target.type, structuredClone(this.options));
+      else if (id === 'default') this.callbacks.onSaveDefault?.(target.type, structuredClone(this.options), { ...this.style });
       else if (id === 'reset') this.resetOptions();
       else if (id.startsWith(TEMPLATE_ID)) this.applyTemplate(savedAt(id));
     }, this.templateBtn, (id) => {

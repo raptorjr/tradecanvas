@@ -719,9 +719,15 @@ export class DrawingManager {
     Object.assign(this.activeStyle, style);
   }
 
+  private readonly toolStyles = new Map<DrawingToolType, Partial<DrawingStyle>>();
+
+  setToolStyle(type: DrawingToolType, style: Partial<DrawingStyle>): void {
+    this.toolStyles.set(type, { ...style });
+  }
+
   /** Current style applied to newly created drawings. */
   getActiveStyle(): DrawingStyle {
-    return { ...this.activeStyle };
+    return { ...this.activeStyle, ...(this.activeTool ? this.toolStyles.get(this.activeTool) : undefined) };
   }
 
   /**
@@ -1680,7 +1686,7 @@ export class DrawingManager {
       id: newDrawingId(),
       type,
       anchors: [],
-      style: { ...this.activeStyle },
+      style: this.getActiveStyle(),
       visible: true,
       locked: false,
       options: this.initialOptions(type),

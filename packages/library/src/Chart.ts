@@ -2546,6 +2546,11 @@ export class Chart {
     return this.drawingManager.getActiveStyle();
   }
 
+  /** @internal Set the style applied to newly drawn objects of a tool. */
+  setDrawingToolStyle(type: DrawingToolType, style: Partial<DrawingStyle>): void {
+    this.drawingManager.setToolStyle(type, style);
+  }
+
   getSelectedDrawingId(): string | null {
     return this.drawingManager.getSelectedDrawingId();
   }

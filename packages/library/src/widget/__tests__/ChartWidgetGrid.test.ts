@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { ChartOptions } from '@tradecanvas/commons';
+import type { ChartOptions, DrawingStyle, ChartStyleOverridesPatch } from '@tradecanvas/commons';
 import { memoryLayouts, type LayoutStorage } from '../../state/layoutStorage.js';
 
 /** Stand-in for the canvas-backed Chart: records what the grid asks of it. */
@@ -31,6 +31,9 @@ class FakeChart {
   tool: string | null = null;
   magnet = 'off';
   stay = false;
+  drawingStyle = { color: '#4c8dff', lineWidth: 1, lineStyle: 'solid' } as DrawingStyle;
+  setDrawingStyle(style: Partial<DrawingStyle>): void { Object.assign(this.drawingStyle, style); }
+  getDrawingStyle(): DrawingStyle { return { ...this.drawingStyle }; }
   setDrawingTool(tool: string | null): void { if (this.tool !== tool) { this.tool = tool; this.emit('drawingToolChange', { tool }); } }
   getDrawingTool(): string | null { return this.tool; }
   setDrawingMagnetMode(mode: string): void { this.magnet = mode; }
@@ -51,7 +54,14 @@ class FakeChart {
   getFills(): unknown[] { return []; }
   getIndicatorOutput(): null { return null; }
   overrides: unknown[] = [];
-  applyOverrides(patch: unknown): void { this.overrides.push(patch); }
+  userOverrides: ChartStyleOverridesPatch = {};
+  themeName = 'dark';
+  getTheme() { return { name: this.themeName }; }
+  applyOverrides(patch: ChartStyleOverridesPatch, options?: { layer: string }): void {
+    this.overrides.push(patch);
+    if (options?.layer === 'user') this.userOverrides = { ...this.userOverrides, ...patch };
+  }
+  getOverrides(): ChartStyleOverridesPatch { return this.userOverrides; }
   formatPrice(v: number): string { return v.toFixed(2); }
   replay: (string | number)[] = [];
   replaying = false;
@@ -727,6 +737,21 @@ describe('shared toolbar symbol sync', () => {
 });
 
 describe('shared drawing controls', () => {
+  it('remembers palette choices for new drawings across charts and sessions', () => {
+    const options = { sharedDrawingTools: true, sharedDrawingToolsStorageKey: 'fixture:palette', layouts: false } as const;
+    make(options);
+    const color = host.querySelector<HTMLInputElement>('input.tcw-style-picker')!;
+    color.value = '#e8505b';
+    color.dispatchEvent(new Event('input', { bubbles: true }));
+    host.querySelector<HTMLButtonElement>('.tcw-style-width[data-width="3"]')!.click();
+    host.querySelector<HTMLButtonElement>('.tcw-style-dash[data-linestyle="dashed"]')!.click();
+    const expected = { color: '#e8505b', lineWidth: 3, lineStyle: 'dashed' };
+    expect(charts()[1].getDrawingStyle()).toMatchObject(expected);
+    grid.destroy();
+    make(options);
+    grid.setLayout('1x3');
+    for (const chart of charts()) expect(chart.getDrawingStyle()).toMatchObject(expected);
+  });
   it('shares selection across different symbols and clears every pane after completion', () => {
     make({ sharedDrawingTools: true, layouts: false });
     charts()[0].setDrawingTool('trendLine');
@@ -765,4 +790,42 @@ describe('shared drawing controls', () => {
     charts()[0].setDrawingTool('trendLine');
     expect(charts()[1].tool).toBeNull();
   });
+});
+
+it('shares chart settings and restores them in new panes and new grids', () => {
+  const options = { sharedSettingsStorageKey: 'fixture:chart-settings', layouts: false } as const;
+  make(options);
+  grid.getWidget(1)!.setSettings({ gridVisible: false, alignAxisLabels: false });
+  expect(grid.getWidget(0)!.getSettings()).toMatchObject({ gridVisible: false, alignAxisLabels: false });
+  grid.setLayout('1x3');
+  expect(grid.getWidget(2)!.getSettings()).toMatchObject({ gridVisible: false, alignAxisLabels: false });
+  grid.destroy();
+  make(options);
+  expect(grid.getWidget(0)!.getSettings()).toMatchObject({ gridVisible: false, alignAxisLabels: false });
+  grid.getWidget(0)!.setSettings({ alignAxisLabels: true });
+  expect(grid.getWidget(1)!.getSettings()).toMatchObject({ gridVisible: false, alignAxisLabels: true });
+});
+
+it('keeps appearance previews local and remembers confirmed colors per theme', () => {
+  const options = { sharedSettingsStorageKey: 'fixture:appearance', layouts: false } as const;
+  make(options);
+  const widget = grid.getWidget(0)!;
+  const settings = (widget as unknown as { chartSettings: {
+    showSettings(dialog: { isOpen(): boolean; open(): void }): void;
+    endSettingsEdit(keep: boolean): void;
+    changeStyle(patch: ChartStyleOverridesPatch): void;
+  } }).chartSettings;
+  const dialog = { isOpen: () => false, open() {} };
+  settings.showSettings(dialog);
+  settings.changeStyle({ 'background.color': '#111111' });
+  expect(charts()[1].userOverrides['background.color']).toBeUndefined();
+  settings.endSettingsEdit(false);
+  expect(charts()[1].userOverrides['background.color']).toBeUndefined();
+  settings.showSettings(dialog);
+  settings.changeStyle({ 'background.color': '#222222' });
+  settings.endSettingsEdit(true);
+  expect(charts()[1].userOverrides['background.color']).toBe('#222222');
+  grid.destroy();
+  make(options);
+  expect(charts()[0].userOverrides['background.color']).toBe('#222222');
 });

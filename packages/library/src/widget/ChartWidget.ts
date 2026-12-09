@@ -1,12 +1,12 @@
-import type { ChartType, CrosshairCursor, DataUpdatePayload, DrawingToolType, FeaturesConfig, HistoryLoadPayload, OHLCBar, Quote, SymbolInfo, Theme, TimeFrame, TimeZoneSetting } from '@tradecanvas/commons';
+import type { ChartType, CrosshairCursor, DataUpdatePayload, DrawingOptions, DrawingStyle, DrawingToolType, FeaturesConfig, HistoryLoadPayload, OHLCBar, Quote, SymbolInfo, Theme, TimeFrame, TimeZoneSetting } from '@tradecanvas/commons';
 import { barTimeUnit, marketStatus, offsetAt, stepDecimals, timeframeFollowsDays, tzLabel } from '@tradecanvas/commons';
 import { settingToTimezone, timezoneOptions, timezoneToSetting } from './widgetTimezones.js';
 import { installFormControls } from './formControls.js';
 import { Chart } from '../Chart.js';
 import { DARK_THEME, LIGHT_THEME, MODERN_DARK_THEME, MODERN_LIGHT_THEME, indicatorSource, parseIndicatorSource } from '@tradecanvas/commons';
-import type { ActiveIndicatorInfo, ChartWidgetOptions, WidgetState, ChartSettingsState, DockPageHandle, DockPageSpec, DockPanelId } from './types.js';
+import type { ActiveIndicatorInfo, ChartWidgetOptions, WidgetState, ChartSettingsState, DockPageHandle, DockPageSpec, DockPanelId, SettingsStylePatch } from './types.js';
 import { CHART_TYPES, DRAWING_TOOL_GROUPS, DEFAULT_SYMBOLS, DEFAULT_SETTINGS } from './widgetConfig.js';
-import type { DrawingControlsState } from './drawingControlsState.js';
+import { drawingPaletteStyle, type DrawingControlsState } from './drawingControlsState.js';
 import { SETTINGS_LOOK_KEYS } from './widgetSettingsLook.js';
 import { injectWidgetStyles, removeWidgetStyles } from './WidgetStyles.js';
 import { WidgetToolbar } from './WidgetToolbar.js';
@@ -319,6 +319,9 @@ export class ChartWidget {
     return this.indicatorPickerPart?.get() ?? null;
   }
   private drawingStyle: WidgetDrawingStyle | null = null;
+  private readonly drawingDefaults = new DrawingDefaultsStore();
+  private toolDrawingStyles = this.drawingDefaults.allStyles();
+  private readonly drawingDefaultListeners = new Set<(type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>) => void>();
   private drawingSettingsPart: Lazy<WidgetDrawingSettings> | null = null;
   private get drawingSettings(): WidgetDrawingSettings | null {
     return this.drawingSettingsPart?.get() ?? null;
@@ -1115,9 +1118,11 @@ export class ChartWidget {
     // Drawing style + templates popover (paired with the sidebar palette button)
     const templates = new DrawingTemplateStore();
     // Each tool's saved defaults ("Save as default" in a drawing's settings).
-    const defaults = new DrawingDefaultsStore();
-    for (const [type, toolOptions] of Object.entries(defaults.all())) {
+    for (const [type, toolOptions] of Object.entries(this.drawingDefaults.all())) {
       this.chart.setDrawingToolDefaults(type as DrawingToolType, toolOptions ?? null);
+    }
+    for (const [type, style] of Object.entries(this.toolDrawingStyles)) {
+      if (style) this.chart.setDrawingToolStyle(type as DrawingToolType, style);
     }
     this.drawingSettingsPart = this.lazyPart(DIALOGS.drawingSettings, ({ WidgetDrawingSettings }) => new WidgetDrawingSettings(this.root, {
       onBegin: (id) => this.chart.beginDrawingEdit(id),
@@ -1136,9 +1141,8 @@ export class ChartWidget {
       },
       roundPrice: (price) => this.chart.roundPrice(price),
       priceStep: () => this.chart.getPriceStep(),
-      onSaveDefault: (type, toolOptions) => {
-        this.chart.setDrawingToolDefaults(type, toolOptions);
-        defaults.set(type, this.chart.getDrawingToolDefaults(type));
+      onSaveDefault: (type, toolOptions, style) => {
+        this.saveDrawingDefault(type, toolOptions, style);
         this.say(fill(this.t('drawingSettings.defaultSaved'), { name: this.drawingToolName(type) }));
       },
       templates: {
@@ -1198,12 +1202,39 @@ export class ChartWidget {
         onStyleChange: (style) => {
           this.chart.setDrawingStyle(style);
           this.chart.setSelectedDrawingStyle(style);
+          const tool = this.state.activeTool;
+          if (tool && this.toolDrawingStyles[tool]) {
+            this.saveDrawingDefault(tool, this.chart.getDrawingToolDefaults(tool), { ...this.toolDrawingStyles[tool], ...style });
+          }
+          this.drawingPalette = { ...this.drawingPalette, ...drawingPaletteStyle(style) };
+          this.notifyDrawingControls();
         },
         getStyle: () => this.chart.getDrawingStyle(),
       },
       templates,
     this.t,
     );
+  }
+
+  /** @internal Apply a confirmed tool default to future drawings only. */
+  applyDrawingDefault(type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>): void {
+    const clean = drawingPaletteStyle(style);
+    this.toolDrawingStyles[type] = clean;
+    this.chart.setDrawingToolDefaults(type, options);
+    this.chart.setDrawingToolStyle(type, clean);
+  }
+
+  /** @internal Follow confirmed drawing defaults from the shared toolbar. */
+  onDrawingDefaultChange(listener: (type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>) => void): void {
+    this.drawingDefaultListeners.add(listener);
+  }
+
+  private saveDrawingDefault(type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>): void {
+    const clean = drawingPaletteStyle(style);
+    this.applyDrawingDefault(type, options, clean);
+    const checkedOptions = this.chart.getDrawingToolDefaults(type);
+    this.drawingDefaults.set(type, checkedOptions, clean);
+    for (const listener of this.drawingDefaultListeners) listener(type, checkedOptions, clean);
   }
 
   /** The drawing's and the chart's menus, its toolbar when selected, undo and redo, and typing an interval. */
@@ -3294,6 +3325,7 @@ export class ChartWidget {
 
   private drawingControlsListeners = new Set<(state: DrawingControlsState) => void>();
   private applyingDrawingControls = false;
+  private drawingPalette: DrawingControlsState['style'];
 
   /** Drawing tool preferences, separate from the drawings themselves. */
   getDrawingControls(): DrawingControlsState {
@@ -3303,6 +3335,7 @@ export class ChartWidget {
       magnetStrength: this.magnetStrength,
       stay: this.state.stayInDrawing,
       recentTools: this.sidebar?.getRecentTools() ?? [],
+      ...(this.drawingPalette ? { style: { ...this.drawingPalette } } : {}),
     };
   }
 
@@ -3310,6 +3343,10 @@ export class ChartWidget {
   setDrawingControls(controls: DrawingControlsState): void {
     this.applyingDrawingControls = true;
     try {
+      if (controls.style) {
+        this.drawingPalette = drawingPaletteStyle(controls.style);
+        this.chart.setDrawingStyle(this.drawingPalette);
+      }
       this.magnetStrength = controls.magnetStrength;
       this.sidebar?.setRecentTools(controls.recentTools);
       if (this.state.stayInDrawing !== controls.stay) {
@@ -3513,7 +3550,17 @@ export class ChartWidget {
    * change that leaves them as they were. Returns the function that stops it.
    */
   onSettingsChange(listener: (settings: ChartSettingsState) => void): () => void {
-    return this.chartSettings.onSettingsChange(listener);
+    return this.chartSettings.onSettingsChange(settings => listener(settings));
+  }
+
+  /** @internal Follow the settings that changed, without copying a pane's other values. */
+  onSettingsPatch(listener: (patch: Partial<ChartSettingsState>) => void): void {
+    this.chartSettings.onSettingsChange((_settings, patch) => listener(patch));
+  }
+
+  /** @internal Follow confirmed appearance settings in a chart grid. */
+  onSettingsLookChange(listener: (theme: string, patch: SettingsStylePatch) => void): void {
+    this.chartSettings.lookListeners.add(listener);
   }
 
   /** Save into the open layout, or ask for a name when there is none. */

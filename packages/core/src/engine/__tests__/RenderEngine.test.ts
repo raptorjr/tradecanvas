@@ -934,6 +934,25 @@ describe('RenderEngine — the price limits’ colours', () => {
 });
 
 describe('RenderEngine — overlay value tags on the price axis', () => {
+  it.each([true, false])('uses the overlap setting for coincident indicator tags (%s)', (align) => {
+    const { ctx } = makeContext();
+    ctx.alignAxisLabels = align;
+    ctx.indicatorEngine = {
+      ...fakeIndicators([]),
+      getLatestOverlayValues: () => [{ value: 50, color: '#f00' }, { value: 50, color: '#0f0' }],
+    } as unknown as RenderContext['indicatorEngine'];
+    engine.setRenderContext(ctx);
+    engine.start();
+    engine.requestRender(LayerType.Main);
+    const fillText = vi.fn();
+    engine.layerManager.getLayer(LayerType.Main)!.ctx.fillText = fillText;
+    runFrame();
+    const tags = fillText.mock.calls.filter(([text]) => text === '50.00');
+    expect(tags).toHaveLength(2);
+    if (align) expect(tags[0][2]).not.toBe(tags[1][2]);
+    else expect(tags[0][2]).toBe(tags[1][2]);
+  });
+
   /** The texts the scene canvas got with an overlay line at 110, on a 0 to 200 view, in `numberLocale`. */
   function tagTexts(viewport: Partial<ViewportState>, numberLocale?: string): string[] {
     const { ctx } = makeContext();
