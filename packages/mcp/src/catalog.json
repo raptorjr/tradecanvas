@@ -7312,8 +7312,14 @@
       {
         "name": "sharedDrawingTools",
         "type": "boolean",
-        "doc": "Show the drawing sidebar only on the active chart. Default `false`.",
+        "doc": "Share drawing controls across the grid and show one drawing sidebar. Default `false`.",
         "kind": "boolean"
+      },
+      {
+        "name": "sharedDrawingToolsStorageKey",
+        "type": "string",
+        "doc": "Optional browser-local key for remembering shared drawing controls across sessions.",
+        "kind": "string"
       },
       {
         "name": "onActiveChange",
