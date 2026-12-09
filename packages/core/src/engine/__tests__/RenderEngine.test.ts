@@ -1153,3 +1153,19 @@ describe('RenderEngine — drawing price tags beside a forming candle', () => {
     }
   });
 });
+
+describe('folded indicator latest value', () => {
+  it.each([true,false])('shows the latest value in a folded pane header only when enabled (%s)', enabled => {
+    const {ctx}=makeContext();
+    ctx.theme=DARK_THEME;
+    ctx.indicatorValueLabels=enabled;
+    ctx.indicatorEngine={...fakeIndicators([]),getLatestValues:()=>[{value:4.25,color:'#123456'}]} as unknown as RenderContext['indicatorEngine'];
+    ctx.panels=[{instanceId:'atr',rect:{x:0,y:200,width:300,height:20},viewport:{...ctx.viewport,chartRect:{x:0,y:220,width:300,height:0}}}];
+    engine.setRenderContext(ctx);
+    engine.start();
+    const text=vi.fn();
+    engine.layerManager.getLayer(LayerType.Main)!.ctx.fillText=text;
+    runFrame();
+    expect(text.mock.calls.some(([value,x,y])=>value==='4.25'&&x>300&&y===210)).toBe(enabled);
+  });
+});

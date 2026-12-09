@@ -6805,8 +6805,8 @@ export class Chart {
   private paneAxisTexts(): { paneLabels: string[]; paneTags: string[] } {
     if (!this.features.indicators) return { paneLabels: [], paneTags: [] };
     const locale = this.numberLocale;
-    // A pane folded to its header, or flat, writes no scale and no tags: nothing to make room for.
-    const panes = this.buildPanelRenderInfos().filter((p) => p.rect.height > 0 && panelScale(p.viewport) !== null);
+    // A folded or flat pane still shows its latest numerical value in its header.
+    const panes = this.buildPanelRenderInfos().filter((p) => p.rect.height >= 16);
     const paneLabels = panes.flatMap((p) => panelScaleTexts(p.viewport, locale));
     const paneTags = this.features.indicatorValueLabels
       ? panes.flatMap((p) => [p.instanceId, ...(p.members ?? [])]

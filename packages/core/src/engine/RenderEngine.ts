@@ -831,9 +831,22 @@ export class RenderEngine {
       const { min, max } = pv.priceRange;
       // A pane folded to its header has no room for a scale.
       const scale = pr.height > 0 ? panelScale(pv) : null;
-      if (!scale) continue;
-
       const axisX = pr.x + pr.width;
+      if (!scale) {
+        // A folded pane still has its header. Keep its first numerical
+        // output visible there, independently of the crosshair/legend.
+        const latest = ctx.indicatorValueLabels !== false
+          ? [panel.instanceId, ...(panel.members ?? [])].flatMap(id => ctx.indicatorEngine?.getLatestValues(id) ?? [])
+          : [];
+        if (pr.height >= AXIS_LABEL_HEIGHT && latest.length) {
+          const v = latest[0];
+          drawAxisValueLabels(c, [{ y: pr.y + Math.min(pr.height, 20) / 2, text: panelTagText(v.value, pv, locale), color: v.color }],
+            axisX, ctx.viewport.priceAxisWidth ?? PRICE_AXIS_WIDTH, theme,
+            panel.style?.background ?? theme.style?.panes.background ?? theme.background);
+        }
+        continue;
+      }
+
       const insetRect = pv.chartRect; // already inset by header
       // A pane's value scale looks as the price scale does.
       const axisLine = theme.style?.axis.price.line ?? theme.axisLine;
