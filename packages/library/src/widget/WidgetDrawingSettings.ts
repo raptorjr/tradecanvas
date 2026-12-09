@@ -14,6 +14,7 @@ import { WidgetContextMenu, type ContextMenuEntry } from './WidgetContextMenu.js
 import type { DrawingStyleTemplate } from './DrawingTemplateStore.js';
 import { renderCoordinatesTab, renderStyleTab, renderTextTab, type TextLayout } from './drawingSettingsTabs.js';
 import { renderVisibilityTab } from './indicatorSettingsTabs.js';
+import type { WallTimeInputPreferences } from './wallTimeInput.js';
 
 /** The drawing a settings dialog edits. */
 export interface DrawingSettingsTarget {
@@ -64,6 +65,7 @@ export interface DrawingSettingsCallbacks {
   /** OK keeps the edits; Cancel, Escape or the close button put the drawing back. */
   onEnd: (id: string, cancel: boolean, changedStyle?: Partial<DrawingStyle>) => void;
   /** An anchor's time as the date and time fields show it (the chart's zone), and back. */
+  inputPreferences?: () => WallTimeInputPreferences | undefined;
   toWallTime: (time: number) => { date: string; time: string };
   fromWallTime: (date: string, time: string) => number | null;
   /** A price on the market's grid; the Coordinates tab shows and takes prices on it. */
@@ -350,6 +352,7 @@ export class WidgetDrawingSettings {
         break;
       case 'coordinates':
         renderCoordinatesTab(this.bodyEl, this.anchors, {
+          inputPreferences: this.callbacks.inputPreferences?.(),
           toWallTime: this.callbacks.toWallTime,
           fromWallTime: this.callbacks.fromWallTime,
           roundPrice: this.callbacks.roundPrice,

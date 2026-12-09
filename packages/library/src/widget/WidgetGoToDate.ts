@@ -3,6 +3,7 @@ import { keepTabInside } from './focusTrap.js';
 import { MonthView, type CalendarLabels } from './monthView.js';
 import { markPart } from './widgetFeatures.js';
 import type { WallTime } from './wallTime.js';
+import { createWallTimeInput, readWallTimeInput, writeWallTimeInput, type WallTimeInputPreferences } from './wallTimeInput.js';
 
 export interface GoToLabels {
   title: string;
@@ -68,6 +69,7 @@ export class WidgetGoToDate {
     private readonly labels: () => GoToLabels,
     private readonly locale: () => string,
     private readonly onSubmit: (target: GoToTarget) => void,
+    private readonly inputPreferences?: () => WallTimeInputPreferences | undefined,
   ) {}
 
   isOpen(): boolean {
@@ -236,7 +238,7 @@ export class WidgetGoToDate {
     fields.replaceChildren(...(this.tab === 'date'
       ? [this.row(null, 'date', 'time', labels)]
       : [this.row(labels.from, 'fromDate', 'fromTime', labels), this.row(labels.to, 'toDate', 'toTime', labels)]));
-    const first = fields.querySelector<HTMLInputElement>('input[type="date"]');
+    const first = fields.querySelector<HTMLInputElement>('input[data-wall-kind="date"]');
     this.setActive(first);
     if (focusField) first?.focus();
   }
@@ -268,14 +270,12 @@ export class WidgetGoToDate {
   }
 
   private input(type: 'date' | 'time', field: Field, label: string): HTMLInputElement {
-    const input = document.createElement('input');
-    input.type = type;
+    const input = createWallTimeInput(type, this.values[field], this.inputPreferences?.());
     input.className = 'tcw-goto-input';
     input.dataset.field = field;
-    input.value = this.values[field];
     input.setAttribute('aria-label', label);
     input.addEventListener('input', () => {
-      this.values[field] = input.value;
+      this.values[field] = readWallTimeInput(input) ?? '';
     });
     return input;
   }
@@ -287,7 +287,7 @@ export class WidgetGoToDate {
 
   private showMonth(): void {
     if (!this.active) return;
-    this.month?.show(this.active.value, { max: this.start?.max, today: this.start?.today });
+    this.month?.show(readWallTimeInput(this.active) ?? '', { max: this.start?.max, today: this.start?.today });
   }
 
   /** A day from the month: into the field in hand; a range's start then moves on to its end. */
@@ -295,7 +295,7 @@ export class WidgetGoToDate {
     const input = this.active;
     if (!input) return;
     const fromGrid = this.month?.element.contains(document.activeElement) ?? false;
-    input.value = value;
+    writeWallTimeInput(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
     const next = input.dataset.field === 'fromDate'
@@ -313,10 +313,13 @@ export class WidgetGoToDate {
   private submit(): void {
     // The fields as they are now, whether or not they said they changed (autofill).
     const inputs = [...(this.fieldsEl?.querySelectorAll<HTMLInputElement>('[data-field]') ?? [])];
-    for (const input of inputs) this.values[input.dataset.field as Field] = input.value;
-    // A date not given (or not whole), or after the last day: marked, the keyboard on it, and nowhere to go.
+    for (const input of inputs) this.values[input.dataset.field as Field] = readWallTimeInput(input) ?? '';
+    // A malformed field or a date after the last day must never navigate.
     const max = this.start?.max;
-    const wrong = inputs.find((input) => input.type === 'date' && (!input.value || (max !== undefined && input.value > max)));
+    const wrong = inputs.find((input) => {
+      const value = readWallTimeInput(input);
+      return value === null || (input.dataset.wallKind === 'date' && (!value || (max !== undefined && value > max)));
+    });
     if (wrong) {
       wrong.setAttribute('aria-invalid', 'true');
       wrong.focus();

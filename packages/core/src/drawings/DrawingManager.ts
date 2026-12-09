@@ -1339,7 +1339,8 @@ export class DrawingManager {
     }
     if (patch.style) drawing.style = { ...drawing.style, ...patch.style };
     if (patch.options) {
-      const options = { ...drawing.options, ...sanitizeDrawingOptions(this.optionDefs(drawing.type), patch.options) };
+      const defs = this.optionDefs(drawing.type);
+      const options = { ...savedDrawingOptions(defs, drawing.options), ...sanitizeDrawingOptions(defs, patch.options) };
       drawing.options = Object.keys(options).length > 0 ? options : undefined;
     }
     if (patch.name !== undefined) {
@@ -1851,8 +1852,8 @@ export class DrawingManager {
       if (drawing === target || !this.shown(drawing)) continue;
       const descriptor = this.registry.get(drawing.type)?.descriptor;
       if (!descriptor || !isLevelLine(descriptor)) continue;
-      // A line whose price was turned off says it nowhere, the axis included.
-      if (drawing.options?.showPrice === false) continue;
+      if (descriptor.options?.showPriceOnAxis && (drawing.options?.showPriceOnAxis ?? drawing.options?.showPrice) === false) continue;
+      if (!descriptor.options?.showPriceOnAxis && drawing.options?.showPrice === false) continue;
       const span = this.axisSpanOf(drawing, main);
       if (span) spans.push(span);
     }
@@ -1866,6 +1867,7 @@ export class DrawingManager {
   private axisSpanOf(drawing: DrawingState, main: ViewportState): AxisSpan | null {
     const plugin = this.registry.get(drawing.type);
     const viewport = this.viewportFor(drawing.paneId, main);
+    if (plugin?.descriptor.options?.showPriceOnAxis && (drawing.options?.showPriceOnAxis ?? drawing.options?.showPrice) === false) return null;
     const extent = plugin && viewport ? drawingAxisSpan(drawing, plugin.descriptor) : null;
     return extent && viewport ? { ...extent, color: drawing.style.color, viewport } : null;
   }

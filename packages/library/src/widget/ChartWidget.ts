@@ -72,6 +72,7 @@ import type { GoToTarget, WidgetGoToDate } from './WidgetGoToDate.js';
 import { LazyPart, type Lazy, type ModuleRef } from './lazyPart.js';
 import { DIALOGS, preloadDialogs } from './widgetDialogs.js';
 import { utcToWallTime, wallTimeToUtc } from './wallTime.js';
+import type { WallTimeInputPreferences } from './wallTimeInput.js';
 import { WidgetDock } from './WidgetDock.js';
 import { type CompareWay } from './widgetCompare.js';
 import { WidgetTooltip } from './WidgetTooltip.js';
@@ -298,6 +299,7 @@ export class ChartWidget {
   }
   private symbolSearchPart: Lazy<WidgetSymbolSearch> | null = null;
   private symbolFavoriteHost: SymbolFavoriteHost | undefined;
+  private wallTimeInputPreferences?: () => WallTimeInputPreferences;
   private get symbolSearch(): WidgetSymbolSearch | null {
     return this.symbolSearchPart?.get() ?? null;
   }
@@ -941,7 +943,7 @@ export class ChartWidget {
       cancel: this.t('range.cancel'),
       close: this.t('common.close'),
       calendar: { prevMonth: this.t('calendar.prevMonth'), nextMonth: this.t('calendar.nextMonth'), today: this.t('calendar.today') },
-    }), () => this.intlLocale(), (target) => this.goTo(target)));
+    }), () => this.intlLocale(), (target) => this.goTo(target), () => this.wallTimeInputPreferences?.()));
   }
 
   /** The settings, the symbol search and the shortcut sheet, each made when first opened. */
@@ -1141,6 +1143,7 @@ export class ChartWidget {
         this.drawingEdit.justDrawnText = null;
         this.docking.refreshObjects();
       },
+      inputPreferences: () => this.wallTimeInputPreferences?.(),
       toWallTime: (time) => utcToWallTime(time * barTimeUnit(this.chart.getData()), this.displayTimezone()),
       fromWallTime: (date, time) => {
         const ms = wallTimeToUtc(date, time, this.displayTimezone());
@@ -2327,6 +2330,11 @@ export class ChartWidget {
   }
 
   /** Use host-owned market identities and preferences in the static symbol selector. */
+  /** Read host presentation preferences at each dialog open; chart timezone stays authoritative. */
+  setWallTimeInputPreferences(read: (() => WallTimeInputPreferences) | undefined): void {
+    this.wallTimeInputPreferences = read;
+  }
+
   setSymbolFavoriteHost(host: SymbolFavoriteHost | undefined): void {
     this.symbolFavoriteHost = host;
   }

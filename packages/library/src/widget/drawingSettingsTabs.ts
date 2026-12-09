@@ -1,3 +1,4 @@
+import { createWallTimeInput, readWallTimeInput, type WallTimeInputPreferences } from './wallTimeInput.js';
 import type { AnchorPoint, DrawingLevel, DrawingOptionDef, DrawingOptionDefs, DrawingOptions, DrawingStyle } from '@tradecanvas/commons';
 import { ownFillColor } from '@tradecanvas/commons';
 import { createIcon } from './icons.js';
@@ -397,6 +398,7 @@ function textBoxSection(style: DrawingStyle, onStyle: (patch: Partial<DrawingSty
 
 /** What the Coordinates tab reads and changes. */
 export interface CoordinatesTabActions {
+  inputPreferences?: WallTimeInputPreferences;
   /** An anchor's time as the date and time fields show it (the chart's zone), and back. */
   toWallTime(time: number): { date: string; time: string };
   fromWallTime(date: string, time: string): number | null;
@@ -413,17 +415,18 @@ export function renderCoordinatesTab(body: HTMLElement, anchors: readonly Anchor
   anchors.forEach((anchor, index) => {
     const point = fill(t('drawingSettings.point'), { n: index + 1 });
     const wall = actions.toWallTime(anchor.time);
-    const date = document.createElement('input');
-    date.type = 'date';
+    const date = createWallTimeInput('date', wall.date, actions.inputPreferences);
     date.className = 'tcw-indi-input';
-    date.value = wall.date;
-    const time = document.createElement('input');
-    time.type = 'time';
+    const time = createWallTimeInput('time', wall.time, actions.inputPreferences);
     time.className = 'tcw-indi-input';
-    time.value = wall.time;
     const onTime = () => {
-      const at = actions.fromWallTime(date.value, time.value);
+      const d = readWallTimeInput(date), t = readWallTimeInput(time);
+      date.setAttribute('aria-invalid', String(d === null));
+      time.setAttribute('aria-invalid', String(t === null));
+      if (d === null || t === null) return;
+      const at = actions.fromWallTime(d, t);
       if (at !== null) actions.move(index, { time: at });
+      else date.setAttribute('aria-invalid', 'true');
     };
     date.addEventListener('change', onTime);
     time.addEventListener('change', onTime);
