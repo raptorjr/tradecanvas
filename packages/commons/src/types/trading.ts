@@ -147,6 +147,8 @@ export interface TradingConfig {
   protectiveAmountLabel?: (ctx: PositionLabelContext) => string;
   /** Optional extra pending order tag text at its displayed price, including during a drag. */
   orderDetailLabel?: (order: TradingOrder, price: number) => string;
+  /** Optional display-only color for a working order at its displayed price. Undefined uses the side color. */
+  orderColor?: (order: TradingOrder, price: number) => string | undefined;
   depthOverlay?: DepthOverlayConfig;
   contextMenu?: { enabled?: boolean };
   /**

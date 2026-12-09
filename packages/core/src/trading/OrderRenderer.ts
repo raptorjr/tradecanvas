@@ -48,6 +48,10 @@ function priceOf(order: TradingOrder, dragState: DragState | null): number {
   return isDragged(order, dragState) ? dragState!.currentPrice : order.price;
 }
 
+function orderColor(order: TradingOrder, price: number, config: TradingConfig, colors: ReturnType<typeof colorsOf>): string {
+  return config.orderColor?.(order, price) ?? (order.side === 'buy' ? colors.buy : colors.sell);
+}
+
 export class OrderRenderer {
   /** The lines and their tags, the tags laid out among themselves. */
   render(
@@ -74,7 +78,7 @@ export class OrderRenderer {
     const colors = colorsOf(config);
     for (const order of orders) {
       const y = priceToY(priceOf(order, dragState), viewport);
-      const color = order.side === 'buy' ? colors.buy : colors.sell;
+      const color = orderColor(order, priceOf(order, dragState), config, colors);
       if (inPlot(y, viewport)) levelLine(ctx, viewport, y, color, ORDER_DASH);
       if (isDragged(order, dragState)) {
         ctx.globalAlpha = GHOST_ALPHA;
@@ -109,7 +113,7 @@ export class OrderRenderer {
           cells.push({ kind: 'button', icon: UI_ICONS.x, action: { type: 'cancelOrder', orderId: order.id } });
         }
         const grab = order.draggable === false ? undefined : { kind: 'order' as const, orderId: order.id };
-        tags.push({ y, color: order.side === 'buy' ? colors.buy : colors.sell, cells, grab });
+        tags.push({ y, color: orderColor(order, price, config, colors), cells, grab });
       }
       for (const which of ['stopLoss', 'takeProfit'] as const) {
         const stop = order[which];
@@ -154,7 +158,7 @@ export class OrderRenderer {
     for (const order of orders) {
       const price = priceOf(order, dragState);
       const y = priceToY(price, viewport);
-      if (inPlot(y, viewport)) badges.push({ y, text: priceTagText(price, viewport, config.pricePrecision), color: order.side === 'buy' ? colors.buy : colors.sell });
+      if (inPlot(y, viewport)) badges.push({ y, text: priceTagText(price, viewport, config.pricePrecision), color: orderColor(order, price, config, colors) });
     }
     return badges;
   }
