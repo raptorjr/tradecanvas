@@ -23,6 +23,11 @@ around it.
 `widget.getChart()` returns the `Chart` inside a widget, so everything below
 also works on a widget.
 
+For a `ChartWidgetGrid`, pass `sharedSettingsStorageKey` to share and remember
+confirmed chart settings across panes. Appearance preferences follow their
+theme. Use `sharedDrawingTools` and `sharedDrawingToolsStorageKey` to share and
+remember drawing controls, including the palette.
+
 ## Rules that avoid most bugs
 
 1. **Give the container a size** (width and height) before creating the chart.

@@ -473,3 +473,20 @@ describe('magnet placement preview', () => {
     expect(manager.getDrawings()[0].anchors).toEqual(line.anchors);
   });
 });
+
+describe('selected drawing style synchronization', () => {
+  it('emits drawingUpdate after the style is committed, without moving anchors or changing locked drawings', () => {
+    const a = drawing('trendLine', [{ time: 0, price: 50 }, { time: 20, price: 80 }], { id: 'a' });
+    const b = drawing('trendLine', a.anchors, { id: 'b', locked: true });
+    manager.setDrawings([a, b]);
+    const events: unknown[] = [];
+    manager.setEventCallback((event, payload) => {
+      if (event === 'drawingUpdate') events.push({ payload, color: manager.getDrawings()[0].style.color });
+    });
+    expect(manager.setSelectedDrawingStyle({ color: '#ff0000', lineWidth: 3 }, 'a')).toBe(true);
+    expect(events).toEqual([{ payload: { id: 'a' }, color: '#ff0000' }]);
+    expect(manager.getDrawings()[0].anchors).toEqual(a.anchors);
+    expect(manager.setSelectedDrawingStyle({ color: '#ff0000' }, 'b')).toBe(false);
+    expect(events).toHaveLength(1);
+  });
+});

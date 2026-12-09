@@ -1,4 +1,4 @@
-import { toHex } from './settingsControls.js';
+import { colorInput, setColorInputValue } from './settingsControls.js';
 import { fill, type Translator } from './i18n.js';
 
 /**
@@ -53,8 +53,10 @@ export function colorRow(
   const row = labelledRow(label);
   const wrap = document.createElement('div');
   wrap.className = 'tcw-color-picker-wrap';
-  const input = document.createElement('input');
-  input.type = 'color';
+  const input = colorInput(String(value ?? look.start?.() ?? '#000000'), v => {
+    onChange(v);
+    show(v);
+  }, t);
   input.setAttribute('aria-label', label);
   // What the swatch can't say (Auto, a colour with transparency) is read with it.
   const hex = document.createElement('span');
@@ -64,7 +66,7 @@ export function colorRow(
 
   let back: HTMLButtonElement | null = null;
   const show = (v: string | null) => {
-    input.value = toHex(v ?? look.start?.());
+    setColorInputValue(input, String(v ?? look.start?.() ?? '#000000'));
     hex.textContent = v ?? t('settings.auto');
     row.classList.toggle('tcw-color-auto', v === null);
     if (v !== null && look.start && !back) {
@@ -85,10 +87,6 @@ export function colorRow(
       back = null;
     }
   };
-  input.addEventListener('input', () => {
-    onChange(input.value);
-    show(input.value);
-  });
   wrap.append(input, hex);
   row.appendChild(wrap);
   show(value);

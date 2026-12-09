@@ -50,7 +50,7 @@ import type { ResolvedLayout, ChartStyleKey, ChartStyleOverrides, ChartStyleOver
 import { readChartTypeOptions, tickBarCount, barTimeUnit, readChartStyleOverrides, readIndicatorPlotStyles, readPaneStyle } from '@tradecanvas/commons';
 import { PriceLines, type BidAsk, SymbolSeriesStore, CompareSymbolIndicator, CompareSymbolPaneIndicator, SpreadIndicator, CorrelationCoefficientIndicator, CorrelationLogIndicator, axisTimes, HiLoRenderer, PointAndFigureRenderer, isPriceLevelAlert, loadWebGL, gpuContextsLeft, whenGpuContextFree, idleCssCursor, isCrosshairCursor } from '@tradecanvas/core';
 import type { GpuRenderer, RendererMode } from '@tradecanvas/core';
-import { indicatorWorkerPool, INDICATOR_WORKER_MIN_BARS, THEME_LOOK_KEYS, valuePlots, panelScale, panelScaleTexts, panelTagText, type IndicatorWorkerLease } from '@tradecanvas/core';
+import { indicatorWorkerPool, INDICATOR_WORKER_MIN_BARS, THEME_LOOK_KEYS, valuePlots, panelScaleTexts, panelTagText, type IndicatorWorkerLease } from '@tradecanvas/core';
 import { regularHoursFilter } from './regularHours.js';
 import { ChartA11y } from './chartA11y.js';
 import { barDateZone, barsAreDaily, zonedDateFormatter } from '@tradecanvas/commons';
@@ -736,6 +736,7 @@ export class Chart {
 
     // Chart legend (OHLCV overlay)
     this.chartLegend = new ChartLegend();
+    this.indicatorEngine.setLegendBottomReader(() => this.getLegendBottom() + (this.legendStack?.height ?? 0));
     this.chartLegend.setChartType(this.options.chartType);
     this.chartLegend.setLocale(this.numberLocale);
     this.chartLegend.setSpacing(legendSpacing(spacing));
@@ -2545,6 +2546,11 @@ export class Chart {
     return this.drawingManager.getActiveStyle();
   }
 
+  /** @internal Set the style applied to newly drawn objects of a tool. */
+  setDrawingToolStyle(type: DrawingToolType, style: Partial<DrawingStyle>): void {
+    this.drawingManager.setToolStyle(type, style);
+  }
+
   getSelectedDrawingId(): string | null {
     return this.drawingManager.getSelectedDrawingId();
   }
@@ -4062,6 +4068,16 @@ export class Chart {
     this.viewport.zoomToBarRange(first, last + this.viewport.getRightMargin());
     this.viewport.scrollToEnd();
     this.updateViewportAndRender();
+  }
+
+  /** Whether the latest displayed bar is outside the plot. False for an empty chart. */
+  isLatestBarOffscreen(): boolean {
+    const data = this.getDisplayData();
+    if (!data.length) return false;
+    const { offset, barWidth, barSpacing, chartRect } = this.viewport.getState();
+    if (chartRect.width <= 0 || barWidth + barSpacing <= 0) return false;
+    const x = (data.length - 1) * (barWidth + barSpacing) + barWidth / 2 - offset;
+    return x < 0 || x > chartRect.width;
   }
 
   scrollToEnd(): void {
@@ -6789,8 +6805,8 @@ export class Chart {
   private paneAxisTexts(): { paneLabels: string[]; paneTags: string[] } {
     if (!this.features.indicators) return { paneLabels: [], paneTags: [] };
     const locale = this.numberLocale;
-    // A pane folded to its header, or flat, writes no scale and no tags: nothing to make room for.
-    const panes = this.buildPanelRenderInfos().filter((p) => p.rect.height > 0 && panelScale(p.viewport) !== null);
+    // A folded or flat pane still shows its latest numerical value in its header.
+    const panes = this.buildPanelRenderInfos().filter((p) => p.rect.height >= 16);
     const paneLabels = panes.flatMap((p) => panelScaleTexts(p.viewport, locale));
     const paneTags = this.features.indicatorValueLabels
       ? panes.flatMap((p) => [p.instanceId, ...(p.members ?? [])]

@@ -1,11 +1,12 @@
-import type { ChartType, CrosshairCursor, DataUpdatePayload, DrawingToolType, FeaturesConfig, HistoryLoadPayload, OHLCBar, Quote, SymbolInfo, Theme, TimeFrame, TimeZoneSetting } from '@tradecanvas/commons';
+import type { ChartType, CrosshairCursor, DataUpdatePayload, DrawingOptions, DrawingStyle, DrawingToolType, FeaturesConfig, HistoryLoadPayload, OHLCBar, Quote, SymbolInfo, Theme, TimeFrame, TimeZoneSetting } from '@tradecanvas/commons';
 import { barTimeUnit, marketStatus, offsetAt, stepDecimals, timeframeFollowsDays, tzLabel } from '@tradecanvas/commons';
 import { settingToTimezone, timezoneOptions, timezoneToSetting } from './widgetTimezones.js';
 import { installFormControls } from './formControls.js';
 import { Chart } from '../Chart.js';
 import { DARK_THEME, LIGHT_THEME, MODERN_DARK_THEME, MODERN_LIGHT_THEME, indicatorSource, parseIndicatorSource } from '@tradecanvas/commons';
-import type { ActiveIndicatorInfo, ChartWidgetOptions, WidgetState, ChartSettingsState, DockPageHandle, DockPageSpec, DockPanelId } from './types.js';
+import type { ActiveIndicatorInfo, ChartWidgetOptions, WidgetState, ChartSettingsState, DockPageHandle, DockPageSpec, DockPanelId, SettingsStylePatch } from './types.js';
 import { CHART_TYPES, DRAWING_TOOL_GROUPS, DEFAULT_SYMBOLS, DEFAULT_SETTINGS } from './widgetConfig.js';
+import { drawingPaletteStyle, type DrawingControlsState } from './drawingControlsState.js';
 import { SETTINGS_LOOK_KEYS } from './widgetSettingsLook.js';
 import { injectWidgetStyles, removeWidgetStyles } from './WidgetStyles.js';
 import { WidgetToolbar } from './WidgetToolbar.js';
@@ -15,7 +16,7 @@ import { WidgetDrawingSidebar } from './WidgetDrawingSidebar.js';
 import type { WidgetSettings } from './WidgetSettings.js';
 import { WidgetStatusBar } from './WidgetStatusBar.js';
 import type { WidgetCommandPalette } from './WidgetCommandPalette.js';
-import type { WidgetSymbolSearch, SymbolSearchFn } from './WidgetSymbolSearch.js';
+import type { WidgetSymbolSearch, SymbolSearchFn, SymbolFavoriteHost } from './WidgetSymbolSearch.js';
 import type { WidgetHotkeySheet } from './WidgetHotkeySheet.js';
 import { WidgetReplay, type ReplayHost } from './WidgetReplay.js';
 import { browserStorage, pageHidden } from './pageEnv.js';
@@ -42,7 +43,7 @@ import {
   settingsStoreKey,
 } from './chartSettingsStore.js';
 import { WidgetDrawingStyle } from './WidgetDrawingStyle.js';
-import { WidgetSelectionToolbar } from './WidgetSelectionToolbar.js';
+import { WidgetSelectionToolbar, type SelectionToolbarWorkspace } from './WidgetSelectionToolbar.js';
 import { DrawingDefaultsStore, DrawingTemplateStore } from './DrawingTemplateStore.js';
 import type { WidgetDrawingSettings } from './WidgetDrawingSettings.js';
 import { WidgetContextMenu } from './WidgetContextMenu.js';
@@ -71,6 +72,7 @@ import type { GoToTarget, WidgetGoToDate } from './WidgetGoToDate.js';
 import { LazyPart, type Lazy, type ModuleRef } from './lazyPart.js';
 import { DIALOGS, preloadDialogs } from './widgetDialogs.js';
 import { utcToWallTime, wallTimeToUtc } from './wallTime.js';
+import type { WallTimeInputPreferences } from './wallTimeInput.js';
 import { WidgetDock } from './WidgetDock.js';
 import { type CompareWay } from './widgetCompare.js';
 import { WidgetTooltip } from './WidgetTooltip.js';
@@ -296,6 +298,8 @@ export class ChartWidget {
     return this.commandPalettePart?.get() ?? null;
   }
   private symbolSearchPart: Lazy<WidgetSymbolSearch> | null = null;
+  private symbolFavoriteHost: SymbolFavoriteHost | undefined;
+  private wallTimeInputPreferences?: () => WallTimeInputPreferences;
   private get symbolSearch(): WidgetSymbolSearch | null {
     return this.symbolSearchPart?.get() ?? null;
   }
@@ -318,6 +322,9 @@ export class ChartWidget {
     return this.indicatorPickerPart?.get() ?? null;
   }
   private drawingStyle: WidgetDrawingStyle | null = null;
+  private readonly drawingDefaults = new DrawingDefaultsStore();
+  private toolDrawingStyles = this.drawingDefaults.allStyles();
+  private readonly drawingDefaultListeners = new Set<(type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>) => void>();
   private drawingSettingsPart: Lazy<WidgetDrawingSettings> | null = null;
   private get drawingSettings(): WidgetDrawingSettings | null {
     return this.drawingSettingsPart?.get() ?? null;
@@ -814,8 +821,14 @@ export class ChartWidget {
       zoomOut: () => this.chart.zoomOut(),
       scroll: (direction) => this.chart.scrollBars(direction * Math.max(1, Math.round(this.visibleBarCount / 10))),
       reset: () => this.resetView(),
+      latest: () => this.chart.scrollToEnd(),
+      latestOffscreen: () => this.chart.isLatestBarOffscreen(),
       plotRect: () => this.chart.getPlotRect(),
     }, this.t);
+
+    for (const event of ['visibleRangeChange', 'dataUpdate', 'resize', 'paneResize', 'paneChange', 'timeframeChange', 'chartTypeChange', 'zoomChange'] as const) {
+      this.chart.on(event, () => this.chartNav?.refreshLatest());
+    }
 
     // New bars end the loading state, whoever supplied them (stream snapshot,
     // widget.setData, or the host calling getChart().setData directly); stream
@@ -930,7 +943,7 @@ export class ChartWidget {
       cancel: this.t('range.cancel'),
       close: this.t('common.close'),
       calendar: { prevMonth: this.t('calendar.prevMonth'), nextMonth: this.t('calendar.nextMonth'), today: this.t('calendar.today') },
-    }), () => this.intlLocale(), (target) => this.goTo(target)));
+    }), () => this.intlLocale(), (target) => this.goTo(target), () => this.wallTimeInputPreferences?.()));
   }
 
   /** The settings, the symbol search and the shortcut sheet, each made when first opened. */
@@ -974,6 +987,7 @@ export class ChartWidget {
       if (tool === this.state.activeTool) return;
       this.state = { ...this.state, activeTool: tool };
       this.updateUI();
+      this.notifyDrawingControls();
     });
     // The eraser and the zoom tool turn themselves off (Escape, a tool picked, a zoom done).
     this.chart.on('toolModeChange', (e) => {
@@ -1014,6 +1028,10 @@ export class ChartWidget {
       },
       onMore: (iid, anchor) => this.legend.openLegendMenu(iid, anchor),
       onPaneAction: (iid, action) => this.legend.runPaneAction(iid, action),
+      onCollapsedChange: () => {
+        this.layouts.layoutSession?.changed();
+        for (const listener of this.legendCollapseListeners) listener();
+      },
       // From the plot's left edge and the legend's foot, as the stack is placed: the drawings' labels keep clear of it.
       onStackResize: (size) => this.chart.setLegendStack?.(size ? { width: legendRowInset(this.chart) + size.width, height: STACK_GAP + size.height } : null),
     }, {
@@ -1107,20 +1125,25 @@ export class ChartWidget {
     // Drawing style + templates popover (paired with the sidebar palette button)
     const templates = new DrawingTemplateStore();
     // Each tool's saved defaults ("Save as default" in a drawing's settings).
-    const defaults = new DrawingDefaultsStore();
-    for (const [type, toolOptions] of Object.entries(defaults.all())) {
+    for (const [type, toolOptions] of Object.entries(this.drawingDefaults.all())) {
       this.chart.setDrawingToolDefaults(type as DrawingToolType, toolOptions ?? null);
+    }
+    for (const [type, style] of Object.entries(this.toolDrawingStyles)) {
+      if (style) this.chart.setDrawingToolStyle(type as DrawingToolType, style);
     }
     this.drawingSettingsPart = this.lazyPart(DIALOGS.drawingSettings, ({ WidgetDrawingSettings }) => new WidgetDrawingSettings(this.root, {
       onBegin: (id) => this.chart.beginDrawingEdit(id),
       onChange: (id, patch) => this.chart.updateDrawing(id, patch),
-      onEnd: (id, cancel) => {
+      onEnd: (id, cancel, changedStyle) => {
         this.chart.endDrawingEdit(id, { cancel });
+        const drawing = this.chart.getDrawings().find(d => d.id === id);
+        if (!cancel && drawing && !drawing.locked && changedStyle) this.rememberDrawingStyle(drawing.type, changedStyle);
         // Cancel on the words of a text just drawn takes the text back.
         if (cancel && id === this.drawingEdit.justDrawnText) this.chart.takeBackDrawing(id);
         this.drawingEdit.justDrawnText = null;
         this.docking.refreshObjects();
       },
+      inputPreferences: () => this.wallTimeInputPreferences?.(),
       toWallTime: (time) => utcToWallTime(time * barTimeUnit(this.chart.getData()), this.displayTimezone()),
       fromWallTime: (date, time) => {
         const ms = wallTimeToUtc(date, time, this.displayTimezone());
@@ -1128,9 +1151,8 @@ export class ChartWidget {
       },
       roundPrice: (price) => this.chart.roundPrice(price),
       priceStep: () => this.chart.getPriceStep(),
-      onSaveDefault: (type, toolOptions) => {
-        this.chart.setDrawingToolDefaults(type, toolOptions);
-        defaults.set(type, this.chart.getDrawingToolDefaults(type));
+      onSaveDefault: (type, toolOptions, style) => {
+        this.saveDrawingDefault(type, toolOptions, style);
         this.say(fill(this.t('drawingSettings.defaultSaved'), { name: this.drawingToolName(type) }));
       },
       templates: {
@@ -1190,12 +1212,46 @@ export class ChartWidget {
         onStyleChange: (style) => {
           this.chart.setDrawingStyle(style);
           this.chart.setSelectedDrawingStyle(style);
+          const tool = this.state.activeTool;
+          if (tool && this.toolDrawingStyles[tool]) {
+            this.saveDrawingDefault(tool, this.chart.getDrawingToolDefaults(tool), { ...this.toolDrawingStyles[tool], ...style });
+          }
+          this.drawingPalette = { ...this.drawingPalette, ...drawingPaletteStyle(style) };
+          this.notifyDrawingControls();
         },
         getStyle: () => this.chart.getDrawingStyle(),
       },
       templates,
     this.t,
     );
+  }
+
+  /** @internal Apply a confirmed tool default to future drawings only. */
+  applyDrawingDefault(type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>): void {
+    const clean = drawingPaletteStyle(style);
+    this.toolDrawingStyles[type] = clean;
+    this.chart.setDrawingToolDefaults(type, options);
+    this.chart.setDrawingToolStyle(type, clean);
+  }
+
+  /** @internal Follow confirmed drawing defaults from the shared toolbar. */
+  onDrawingDefaultChange(listener: (type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>) => void): void {
+    this.drawingDefaultListeners.add(listener);
+  }
+
+  private saveDrawingDefault(type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>): void {
+    const clean = drawingPaletteStyle(style);
+    this.applyDrawingDefault(type, options, clean);
+    const checkedOptions = this.chart.getDrawingToolDefaults(type);
+    this.drawingDefaults.set(type, checkedOptions, clean);
+    for (const listener of this.drawingDefaultListeners) listener(type, checkedOptions, clean);
+  }
+
+  /** Remember explicit appearance edits for the same tool, not the drawing's text, geometry or options. */
+  private rememberDrawingStyle(type: DrawingToolType, patch: Partial<DrawingStyle>): void {
+    const clean = drawingPaletteStyle(patch);
+    if (!Object.keys(clean).length) return;
+    this.saveDrawingDefault(type, this.chart.getDrawingToolDefaults(type), { ...this.toolDrawingStyles[type], ...clean });
   }
 
   /** The drawing's and the chart's menus, its toolbar when selected, undo and redo, and typing an interval. */
@@ -1212,10 +1268,12 @@ export class ChartWidget {
       onStyle: (patch) => {
         for (const id of this.chart.getSelectedDrawingIds()) {
           // A text without a box shows a fill only once its background is on: picking one turns it on.
-          const type = this.chart.getDrawings().find((d) => d.id === id)?.type;
-          const layout = type ? TEXT_LAYOUTS[type] : undefined;
+          const drawing = this.chart.getDrawings().find((d) => d.id === id);
+          if (!drawing || drawing.locked) continue;
+          const layout = TEXT_LAYOUTS[drawing.type];
           const own = patch.fillColor !== undefined && layout && !layout.box ? { ...patch, textBackground: true } : patch;
           this.chart.setSelectedDrawingStyle(own, id);
+          this.rememberDrawingStyle(drawing.type, own);
         }
         this.drawingEdit.updateSelectionToolbar();
       },
@@ -2271,6 +2329,16 @@ export class ChartWidget {
     this.openSymbolSearch();
   }
 
+  /** Use host-owned market identities and preferences in the static symbol selector. */
+  /** Read host presentation preferences at each dialog open; chart timezone stays authoritative. */
+  setWallTimeInputPreferences(read: (() => WallTimeInputPreferences) | undefined): void {
+    this.wallTimeInputPreferences = read;
+  }
+
+  setSymbolFavoriteHost(host: SymbolFavoriteHost | undefined): void {
+    this.symbolFavoriteHost = host;
+  }
+
   /** The symbol search, started from `query` (a letter typed on the chart). */
   private openSymbolSearch(query?: string): void {
     // Letters typed while its code loads add up, so none is lost; any other ask starts afresh.
@@ -2283,6 +2351,7 @@ export class ChartWidget {
         current: this.state.symbol,
         currentInfo: this.chartSymbolInfo(),
         search: this.symbolSearchFn(),
+        favoriteHost: this.symbolFavoriteHost,
         query: query === undefined ? undefined : typed,
         // Said where it can be done: letters typed on the chart open it.
         hint: this.sheetKeyOn('symbolTyping') ? this.t('symbolSearch.typeHint') : undefined,
@@ -2631,6 +2700,13 @@ export class ChartWidget {
       }
       default: return null;
     }
+  }
+
+  /** @internal Only the active chart owns the shared selection actions. */
+  setSelectionToolbarWorkspace(workspace: SelectionToolbarWorkspace, active: boolean): void {
+    this.drawingEdit.selectionToolbarActive = active;
+    this.drawingEdit.selectionToolbar?.setWorkspace(workspace);
+    this.drawingEdit.updateSelectionToolbar();
   }
 
   /** Move this chart's drawing tools into a grid-level shared rail, or back to its own body. */
@@ -3243,14 +3319,12 @@ export class ChartWidget {
   }
 
   private handleDrawingTool(tool: DrawingToolType): void {
-    this.state = { ...this.state, activeTool: tool };
     this.chart.setDrawingTool(tool);
     this.updateUI();
   }
 
   /** The cursor button: no tool, no eraser, no zoom box. */
   private handleCancelDrawing(): void {
-    this.state = { ...this.state, activeTool: null };
     this.chart.setDrawingTool(null);
     this.chart.setEraserMode(false);
     this.chart.setZoomAreaMode(false);
@@ -3262,6 +3336,7 @@ export class ChartWidget {
     this.state = { ...this.state, stayInDrawing };
     this.chart.setStayInDrawingMode(stayInDrawing);
     this.updateUI();
+    this.notifyDrawingControls();
   }
 
   /** The magnet's strength its menu last chose: the button turns it on at it. */
@@ -3282,6 +3357,57 @@ export class ChartWidget {
     this.state = { ...this.state, magnetEnabled: mode !== 'off', magnetStrong: mode === 'strong' };
     this.chart.setDrawingMagnetMode(mode);
     this.updateUI();
+    this.notifyDrawingControls();
+  }
+
+  private drawingControlsListeners = new Set<(state: DrawingControlsState) => void>();
+  private applyingDrawingControls = false;
+  private drawingPalette: DrawingControlsState['style'];
+
+  /** Drawing tool preferences, separate from the drawings themselves. */
+  getDrawingControls(): DrawingControlsState {
+    return {
+      tool: this.state.activeTool,
+      magnet: this.state.magnetEnabled ? (this.state.magnetStrong ? 'strong' : 'weak') : 'off',
+      magnetStrength: this.magnetStrength,
+      stay: this.state.stayInDrawing,
+      recentTools: this.sidebar?.getRecentTools() ?? [],
+      ...(this.drawingPalette ? { style: { ...this.drawingPalette } } : {}),
+    };
+  }
+
+  /** Update shared controls without resetting an unchanged in-progress tool. */
+  setDrawingControls(controls: DrawingControlsState): void {
+    this.applyingDrawingControls = true;
+    try {
+      if (controls.style) {
+        this.drawingPalette = drawingPaletteStyle(controls.style);
+        this.chart.setDrawingStyle(this.drawingPalette);
+      }
+      this.magnetStrength = controls.magnetStrength;
+      this.sidebar?.setRecentTools(controls.recentTools);
+      if (this.state.stayInDrawing !== controls.stay) {
+        this.state = { ...this.state, stayInDrawing: controls.stay };
+        this.chart.setStayInDrawingMode(controls.stay);
+      }
+      if (this.getDrawingControls().magnet !== controls.magnet) this.applyMagnet(controls.magnet);
+      if (this.state.activeTool !== controls.tool) this.chart.setDrawingTool(controls.tool);
+      this.updateUI();
+    } finally {
+      this.applyingDrawingControls = false;
+    }
+  }
+
+  onDrawingControlsChange(listener: (state: DrawingControlsState) => void): () => void {
+    this.drawingControlsListeners.add(listener);
+    return () => { this.drawingControlsListeners.delete(listener); };
+  }
+
+  private notifyDrawingControls(): void {
+    if (!this.applyingDrawingControls) {
+      const state = this.getDrawingControls();
+      for (const listener of this.drawingControlsListeners) listener(state);
+    }
   }
 
   private handleToggleTheme(): void {
@@ -3461,7 +3587,17 @@ export class ChartWidget {
    * change that leaves them as they were. Returns the function that stops it.
    */
   onSettingsChange(listener: (settings: ChartSettingsState) => void): () => void {
-    return this.chartSettings.onSettingsChange(listener);
+    return this.chartSettings.onSettingsChange(settings => listener(settings));
+  }
+
+  /** @internal Follow the settings that changed, without copying a pane's other values. */
+  onSettingsPatch(listener: (patch: Partial<ChartSettingsState>) => void): void {
+    this.chartSettings.onSettingsChange((_settings, patch) => listener(patch));
+  }
+
+  /** @internal Follow confirmed appearance settings in a chart grid. */
+  onSettingsLookChange(listener: (theme: string, patch: SettingsStylePatch) => void): void {
+    this.chartSettings.lookListeners.add(listener);
   }
 
   /** Save into the open layout, or ask for a name when there is none. */
@@ -3941,6 +4077,13 @@ export class ChartWidget {
   }
 
   /** What WidgetLayouts reads of the widget and asks of it. */
+  private readonly legendCollapseListeners = new Set<() => void>();
+
+  /** A pane-local preference, separate from shared Chart Settings. */
+  isIndicatorLegendCollapsed(): boolean { return this.indicatorLegend?.isCollapsed() ?? false; }
+  setIndicatorLegendCollapsed(collapsed: boolean): void { this.indicatorLegend?.setCollapsed(collapsed); }
+  onIndicatorLegendCollapseChange(listener: () => void): void { this.legendCollapseListeners.add(listener); }
+
   private layoutsHost(): LayoutsHost {
     // Getters, so the host reads the widget as it is when asked, not as it was now.
     const w = this;
@@ -3950,6 +4093,8 @@ export class ChartWidget {
       applySettings: (...args) => w.chartSettings.applySettings(...args),
       get chart() { return w.chart; },
       get chosenTimeframe() { return w.chosenTimeframe; },
+      isIndicatorLegendCollapsed: () => w.isIndicatorLegendCollapsed(),
+      setIndicatorLegendCollapsed: collapsed => w.setIndicatorLegendCollapsed(collapsed),
       claimSettings: (...args) => w.chartSettings.claimSettings(...args),
       get destroyed() { return w.destroyed; },
       displayTimezone: (...args) => w.displayTimezone(...args),

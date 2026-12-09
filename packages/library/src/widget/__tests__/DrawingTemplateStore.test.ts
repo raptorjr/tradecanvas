@@ -103,6 +103,18 @@ describe('DrawingTemplateStore with tool options', () => {
 });
 
 describe('DrawingDefaultsStore', () => {
+  it('merges saves from two panes and restores styles alongside legacy options', () => {
+    const storage = new MemoryStorage();
+    storage.setItem('d', JSON.stringify({ fibRetracement: { reverse: true } }));
+    const first = new DrawingDefaultsStore('d', storage);
+    const second = new DrawingDefaultsStore('d', storage);
+    first.set('trendLine', { extendRight: true }, { color: '#ff0000', lineWidth: 3, text: 'one drawing only' });
+    second.set('horizontalLine', {}, { color: '#00ff00' });
+    const restored = new DrawingDefaultsStore('d', storage);
+    expect(restored.all()).toEqual({ fibRetracement: { reverse: true }, trendLine: { extendRight: true } });
+    expect(restored.allStyles()).toEqual({ trendLine: { color: '#ff0000', lineWidth: 3 }, horizontalLine: { color: '#00ff00' } });
+  });
+
   it('remembers each tool’s default options', () => {
     const storage = new MemoryStorage();
     const store = new DrawingDefaultsStore('d', storage);

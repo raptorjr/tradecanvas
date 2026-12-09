@@ -443,14 +443,19 @@ describe('on-chart indicator legend', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('opens a collapsed stack when another indicator joins it', async () => {
+  it('preserves the viewer’s collapsed stack when another indicator joins it', async () => {
     FakeChart.last.addIndicator('ema');
     FakeChart.last.addIndicator('bb');
     await frame();
-    host.querySelector<HTMLButtonElement>('.tcw-ind-legend-toggle')!.click();
+    const toggle = host.querySelector<HTMLButtonElement>('.tcw-ind-legend-toggle')!;
+    toggle.click();
     FakeChart.last.addIndicator('ema', { period: 50 });
     await frame();
-    expect(host.querySelector('.tcw-ind-legend')!.classList.contains('tcw-ind-legend--collapsed')).toBe(false);
+    expect(host.querySelector('.tcw-ind-legend')!.classList.contains('tcw-ind-legend--collapsed')).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toBe('3');
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(names()).toEqual(['EMA 9', 'BB 20 2', 'EMA 50']);
   });
 

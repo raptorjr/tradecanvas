@@ -1,12 +1,24 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { ChartOptions } from '@tradecanvas/commons';
+import type { ChartOptions, DrawingStyle, ChartStyleOverridesPatch } from '@tradecanvas/commons';
 import { memoryLayouts, type LayoutStorage } from '../../state/layoutStorage.js';
 
 /** Stand-in for the canvas-backed Chart: records what the grid asks of it. */
 class FakeChart {
   static all: FakeChart[] = [];
   drawings: unknown[] = [];
+  selectedDrawingIds: string[] = [];
+  toolStyles = new Map<string, Partial<DrawingStyle>>();
+  getSelectedDrawingIds(): string[] { return this.selectedDrawingIds; }
+  getFeatures() { return { trading: false }; }
+  setSelectedDrawingStyle(style: Partial<DrawingStyle>, id: string): boolean {
+    const drawing = this.drawings.find(d => (d as { id: string }).id === id) as { style: DrawingStyle } | undefined;
+    if (!drawing) return false;
+    Object.assign(drawing.style, style);
+    return true;
+  }
+  getDrawingToolDefaults(): Record<string, never> { return {}; }
+  setDrawingToolStyle(type: string, style: Partial<DrawingStyle>): void { this.toolStyles.set(type, { ...style }); }
   crosshair: (number | null)[] = [];
   ranges: [number, number][] = [];
   data = [{ time: 100 }, { time: 200 }, { time: 300 }];
@@ -28,6 +40,16 @@ class FakeChart {
   }
   setCrosshairTime(time: number | null): void { this.crosshair.push(time); }
   setVisibleRange(from: number, to: number): void { this.ranges.push([from, to]); }
+  tool: string | null = null;
+  magnet = 'off';
+  stay = false;
+  drawingStyle = { color: '#4c8dff', lineWidth: 1, lineStyle: 'solid' } as DrawingStyle;
+  setDrawingStyle(style: Partial<DrawingStyle>): void { Object.assign(this.drawingStyle, style); }
+  getDrawingStyle(): DrawingStyle { return { ...this.drawingStyle, ...(this.tool ? this.toolStyles.get(this.tool) : undefined) }; }
+  setDrawingTool(tool: string | null): void { if (this.tool !== tool) { this.tool = tool; this.emit('drawingToolChange', { tool }); } }
+  getDrawingTool(): string | null { return this.tool; }
+  setDrawingMagnetMode(mode: string): void { this.magnet = mode; }
+  setStayInDrawingMode(stay: boolean): void { this.stay = stay; }
   getDrawings(): unknown[] { return this.drawings; }
   setDrawings(d: unknown[]): void { this.drawings = d; }
   saveState(): string { return JSON.stringify({ version: 2, chartType: 'candlestick', drawings: this.drawings }); }
@@ -44,7 +66,14 @@ class FakeChart {
   getFills(): unknown[] { return []; }
   getIndicatorOutput(): null { return null; }
   overrides: unknown[] = [];
-  applyOverrides(patch: unknown): void { this.overrides.push(patch); }
+  userOverrides: ChartStyleOverridesPatch = {};
+  themeName = 'dark';
+  getTheme() { return { name: this.themeName }; }
+  applyOverrides(patch: ChartStyleOverridesPatch, options?: { layer: string }): void {
+    this.overrides.push(patch);
+    if (options?.layer === 'user') this.userOverrides = { ...this.userOverrides, ...patch };
+  }
+  getOverrides(): ChartStyleOverridesPatch { return this.userOverrides; }
   formatPrice(v: number): string { return v.toFixed(2); }
   replay: (string | number)[] = [];
   replaying = false;
@@ -717,4 +746,154 @@ describe('shared toolbar symbol sync', () => {
     grid.setActive(2);
     expect(toggle().getAttribute('aria-pressed')).toBe('true');
   });
+});
+
+describe('shared drawing controls', () => {
+  it('remembers palette choices for new drawings across charts and sessions', () => {
+    const options = { sharedDrawingTools: true, sharedDrawingToolsStorageKey: 'fixture:palette', layouts: false } as const;
+    make(options);
+    const color = host.querySelector<HTMLInputElement>('input.tcw-style-picker')!;
+    color.value = '#e8505b';
+    color.dispatchEvent(new Event('input', { bubbles: true }));
+    host.querySelector<HTMLButtonElement>('.tcw-style-width[data-width="3"]')!.click();
+    host.querySelector<HTMLButtonElement>('.tcw-style-dash[data-linestyle="dashed"]')!.click();
+    const expected = { color: '#e8505b', lineWidth: 3, lineStyle: 'dashed' };
+    expect(charts()[1].getDrawingStyle()).toMatchObject(expected);
+    grid.destroy();
+    make(options);
+    grid.setLayout('1x3');
+    for (const chart of charts()) expect(chart.getDrawingStyle()).toMatchObject(expected);
+  });
+  it('remembers the colour chosen on a selected drawing for new drawings of that tool, other panes and a reopened grid', () => {
+    const options = { sharedDrawingTools: true, layouts: false } as const;
+    make(options);
+    const chart = charts()[0];
+    chart.drawings = [{ id: 'd1', type: 'horizontalLine', style: { color: '#4c8dff' } }, { id: 'd2', type: 'horizontalLine', style: { color: '#4c8dff' } }];
+    chart.selectedDrawingIds = ['d1'];
+    const widget = grid.getWidget(0)!;
+    const selection = (widget as unknown as { drawingEdit: { selectionToolbar: { callbacks: { onStyle(patch: Partial<DrawingStyle>): void } } } }).drawingEdit.selectionToolbar;
+    selection.callbacks.onStyle({ color: '#e8505b' });
+    expect(chart.drawings[0]).toMatchObject({ style: { color: '#e8505b' } });
+    expect(chart.drawings[1]).toMatchObject({ style: { color: '#4c8dff' } });
+    chart.setDrawingTool('horizontalLine');
+    expect(charts().map(c => c.getDrawingStyle().color)).toEqual(['#e8505b', '#e8505b']);
+    grid.destroy();
+    make(options);
+    charts()[0].setDrawingTool('horizontalLine');
+    expect(charts().every(c => c.getDrawingStyle().color === '#e8505b')).toBe(true);
+    charts()[0].setDrawingTool('trendLine');
+    expect(charts().every(c => c.getDrawingStyle().color === '#4c8dff')).toBe(true);
+  });
+  it('shares selection across different symbols and clears every pane after completion', () => {
+    make({ sharedDrawingTools: true, layouts: false });
+    charts()[0].setDrawingTool('trendLine');
+    expect(charts().map(c => c.tool)).toEqual(['trendLine', 'trendLine']);
+    grid.setActive(1);
+    charts()[1].setDrawingTool(null);
+    expect(charts().map(c => c.tool)).toEqual([null, null]);
+    expect(charts().map(c => c.drawings)).toEqual([[], []]);
+  });
+  it('persists active tool, magnet, remembered strength and stay across new grids', () => {
+    const options = { sharedDrawingTools: true, sharedDrawingToolsStorageKey: 'fixture:draw', layouts: false } as const;
+    make(options);
+    charts()[0].setDrawingTool('horizontalLine');
+    const widget = grid.getWidget(0)!;
+    (widget as unknown as { setMagnetStrength(s: 'strong'): void }).setMagnetStrength('strong');
+    (widget as unknown as { handleToggleMagnet(): void }).handleToggleMagnet();
+    (widget as unknown as { handleToggleStayInDrawing(): void }).handleToggleStayInDrawing();
+    expect(grid.getWidget(1)!.getDrawingControls()).toMatchObject({tool:'horizontalLine',magnet:'off',magnetStrength:'strong',stay:true});
+    expect(grid.getWidget(1)!.getDrawingControls().recentTools).toContain('horizontalLine');
+    grid.destroy();
+    make(options);
+    expect(charts().map(c=>c.tool)).toEqual(['horizontalLine','horizontalLine']);
+    expect(charts().every(c=>c.stay)).toBe(true);
+    (grid.getWidget(1)! as unknown as { handleToggleMagnet(): void }).handleToggleMagnet();
+    expect(charts().map(c=>c.magnet)).toEqual(['strong','strong']);
+    grid.setLayout('1x3');
+    expect(charts().every(c=>c.tool==='horizontalLine'&&c.magnet==='strong'&&c.stay)).toBe(true);
+    charts()[1].setDrawingTool(null);
+    grid.destroy();
+    make(options);
+    expect(charts().every(c=>c.tool===null)).toBe(true);
+    expect(grid.getWidgets().every(w=>w.getDrawingControls().recentTools.includes('horizontalLine'))).toBe(true);
+  });
+  it('does not share tools without the shared drawing toolbar', () => {
+    make({ layouts: false });
+    charts()[0].setDrawingTool('trendLine');
+    expect(charts()[1].tool).toBeNull();
+  });
+});
+
+it('shares chart settings and restores them in new panes and new grids', () => {
+  const options = { sharedSettingsStorageKey: 'fixture:chart-settings', layouts: false } as const;
+  make(options);
+  grid.getWidget(1)!.setSettings({ gridVisible: false, alignAxisLabels: false });
+  expect(grid.getWidget(0)!.getSettings()).toMatchObject({ gridVisible: false, alignAxisLabels: false });
+  grid.setLayout('1x3');
+  expect(grid.getWidget(2)!.getSettings()).toMatchObject({ gridVisible: false, alignAxisLabels: false });
+  grid.destroy();
+  make(options);
+  expect(grid.getWidget(0)!.getSettings()).toMatchObject({ gridVisible: false, alignAxisLabels: false });
+  grid.getWidget(0)!.setSettings({ alignAxisLabels: true });
+  expect(grid.getWidget(1)!.getSettings()).toMatchObject({ gridVisible: false, alignAxisLabels: true });
+});
+
+it('keeps appearance previews local and remembers confirmed colors per theme', () => {
+  const options = { sharedSettingsStorageKey: 'fixture:appearance', layouts: false } as const;
+  make(options);
+  const widget = grid.getWidget(0)!;
+  const settings = (widget as unknown as { chartSettings: {
+    showSettings(dialog: { isOpen(): boolean; open(): void }): void;
+    endSettingsEdit(keep: boolean): void;
+    changeStyle(patch: ChartStyleOverridesPatch): void;
+  } }).chartSettings;
+  const dialog = { isOpen: () => false, open() {} };
+  settings.showSettings(dialog);
+  settings.changeStyle({ 'background.color': '#111111' });
+  expect(charts()[1].userOverrides['background.color']).toBeUndefined();
+  settings.endSettingsEdit(false);
+  expect(charts()[1].userOverrides['background.color']).toBeUndefined();
+  settings.showSettings(dialog);
+  settings.changeStyle({ 'background.color': '#222222' });
+  settings.endSettingsEdit(true);
+  expect(charts()[1].userOverrides['background.color']).toBe('#222222');
+  grid.destroy();
+  make(options);
+  expect(charts()[0].userOverrides['background.color']).toBe('#222222');
+});
+
+it('captures and restores independent pane legend preferences, including parked panes', async () => {
+    make({ sharedDrawingTools: true, layouts: false });
+    grid.getWidget(0)!.setIndicatorLegendCollapsed(true);
+    grid.getWidget(1)!.setIndicatorLegendCollapsed(false);
+    const saved = grid.captureLayout();
+    expect(saved.cells.map(c => c.indicatorLegendCollapsed)).toEqual([true, false]);
+    grid.getWidget(0)!.setIndicatorLegendCollapsed(false);
+    grid.getWidget(1)!.setIndicatorLegendCollapsed(true);
+    await grid.restoreLayout(saved);
+    expect(grid.getWidgets().map(w => w.isIndicatorLegendCollapsed())).toEqual([true, false]);
+    grid.setLayout('1x1');
+    expect(grid.captureLayout().cells.map(c => c.indicatorLegendCollapsed)).toEqual([true,false]);
+});
+
+it('shows only the active chart selection toolbar when drawing controls are shared', () => {
+  make({ sharedToolbar: true, sharedDrawingTools: true, layouts: false });
+  const selection = { id: 'line', type: 'horizontalLine', style: { color: '#e8505b', lineWidth: 1, lineStyle: 'solid' }, anchors: [] };
+  for (const chart of charts()) {
+    chart.drawings = [structuredClone(selection)];
+    chart.selectedDrawingIds = ['line'];
+    Object.assign(chart, { isDrawingShown: () => true, getDrawingRect: () => ({ x: 10, y: 20, width: 200, height: 1 }) });
+    chart.emit('drawingSelect');
+  }
+  const visible = () => [...host.querySelectorAll<HTMLElement>('.tcw-sel-toolbar:not([hidden])')];
+  expect(visible()).toHaveLength(1);
+  const first = visible()[0];
+  grid.setActive(1);
+  expect(visible()).toHaveLength(1);
+  expect(visible()[0]).not.toBe(first);
+  charts()[1].selectedDrawingIds = [];
+  charts()[1].emit('drawingSelect');
+  expect(visible()).toHaveLength(0);
+  grid.setActive(0);
+  expect(visible()).toEqual([first]);
 });
