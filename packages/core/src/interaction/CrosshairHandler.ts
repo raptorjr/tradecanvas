@@ -342,15 +342,16 @@ export class CrosshairHandler {
     theme: Theme,
     data: DataSeries,
     timeAxisY?: number,
+    priceTagYs?: readonly number[],
   ): void {
     const font = `600 ${theme.font.sizeSmall}px ${theme.font.family}`;
     const tint = withAlpha(span.color, SPAN_TINT_ALPHA);
     const fg = readableText(span.color);
-    if (span.prices.length > 0) this.renderPriceSpan(ctx, span, theme, font, tint, fg, main);
+    if (span.prices.length > 0) this.renderPriceSpan(ctx, span, theme, font, tint, fg, main, priceTagYs);
     if (span.times.length > 0) this.renderTimeSpan(ctx, span, main, theme, data, font, tint, fg, timeAxisY);
   }
 
-  private renderPriceSpan(ctx: CanvasRenderingContext2D, span: AxisSpan, theme: Theme, font: string, tint: string, fg: string, main: ViewportState): void {
+  private renderPriceSpan(ctx: CanvasRenderingContext2D, span: AxisSpan, theme: Theme, font: string, tint: string, fg: string, main: ViewportState, priceTagYs?: readonly number[]): void {
     const vp = span.viewport;
     const plot = vp.chartRect;
     const axisX = plot.x + plot.width;
@@ -372,7 +373,10 @@ export class CrosshairHandler {
     span.prices.forEach((price, i) => {
       const y = ys[i];
       if (y < plot.y || y > plot.y + plot.height) return;
-      drawAxisPill(ctx, { text: priceScaleText(price, vp, precision, this.locale), anchorX: axisX, anchorY: y, orientation: 'right', axisWidth, bg: span.color, fg, theme, font });
+      // The drawing geometry and span tint use the real price; only the tag moves.
+      const tagY = priceTagYs?.[i] ?? y;
+      if (!Number.isFinite(tagY)) return;
+      drawAxisPill(ctx, { text: priceScaleText(price, vp, precision, this.locale), anchorX: axisX, anchorY: tagY, orientation: 'right', axisWidth, bg: span.color, fg, theme, font });
     });
     ctx.restore();
   }
@@ -538,7 +542,8 @@ interface AxisPillOptions {
  * pointing at the line it names.
  */
 /** Height (px) of the crosshair's axis pills, and the room each side of their text. */
-const PILL_HEIGHT = 20;
+export const DRAWING_PRICE_TAG_HEIGHT = 20;
+const PILL_HEIGHT = DRAWING_PRICE_TAG_HEIGHT;
 const PILL_PAD_X = 8;
 
 /** A label's span along the time axis (px). */

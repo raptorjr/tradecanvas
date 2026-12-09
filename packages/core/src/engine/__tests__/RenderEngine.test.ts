@@ -7,6 +7,9 @@ import type { RenderContext } from '../RenderEngine.js';
 import { PriceAxis } from '../../axis/PriceAxis.js';
 import { SessionBreaks } from '../../ui/SessionBreaks.js';
 import { AXIS_LABEL_HEIGHT } from '../../ui/axisValueLabels.js';
+import { CurrentPriceLine } from '../../realtime/CurrentPriceLine.js';
+import { BarCountdown } from '../../ui/BarCountdown.js';
+import { CrosshairHandler } from '../../interaction/CrosshairHandler.js';
 
 /** jsdom has no 2D context: a recorder that accepts any call or assignment. */
 function fakeContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
@@ -1092,5 +1095,58 @@ describe('RenderEngine — a drawing’s span on the axes', () => {
 
   it('marks none when switched off', () => {
     expect(spans(false).renderSpan).not.toHaveBeenCalled();
+  });
+});
+
+describe('RenderEngine — drawing price tags beside a forming candle', () => {
+  it.each([true, false])('renders drawing labels and live price/countdown without changing their prices (align=%s)', align => {
+    vi.spyOn(Date, 'now').mockReturnValue(1700000005000);
+    const { ctx } = makeContext();
+    ctx.theme = DARK_THEME;
+    ctx.alignAxisLabels = align;
+    ctx.data = [{ time: 1700000000, open: 51, high: 52, low: 49, close: 50, volume: 1 }];
+    const live = new CurrentPriceLine();
+    live.setPricePrecision(2);
+    live.setPrice(50, 51);
+    ctx.currentPriceLine = live;
+    const timer = new BarCountdown();
+    timer.setTimeframeMs(60000);
+    ctx.barCountdown = timer;
+    const handler = new CrosshairHandler();
+    handler.setData(ctx.data);
+    ctx.crosshairHandler = handler;
+    const levels = [49.5, 50.5, 49];
+    const spans = levels.map(price => ({ prices: [price], times: [], color: '#ffff00', viewport: ctx.viewport }));
+    ctx.drawingRenderer = { render: () => {}, renderHover: () => {}, axisSpans: () => spans } as unknown as RenderContext['drawingRenderer'];
+    ctx.indicatorEngine = {
+      ...fakeIndicators([]),
+      getLatestOverlayValues: () => [{ value: 48.5, color: '#f00' }],
+    } as unknown as RenderContext['indicatorEngine'];
+    engine.setRenderContext(ctx);
+    engine.start();
+    const scene = vi.fn(), hover = vi.fn();
+    engine.layerManager.getLayer(LayerType.Main)!.ctx.fillText = scene;
+    engine.layerManager.getLayer(LayerType.Hover)!.ctx.fillText = hover;
+    runFrame();
+    const tagY = (price: number) => {
+      const call = scene.mock.calls.find(([text]) => Number(String(text).replaceAll(',', '')) === price);
+      expect(call).toBeDefined();
+      return Number(call![2]);
+    };
+    expect(live.getTag()!.y).toBe(90);
+    expect(hover.mock.calls.some(([text, , y]) => text === '0:55' && y === 118)).toBe(true);
+    expect(spans.map(s => s.prices[0])).toEqual(levels);
+    if (align) {
+      const boxes = [
+        { top: 90, bottom: 126 },
+        ...levels.map(price => ({ top: tagY(price) - 10, bottom: tagY(price) + 10 })),
+        { top: tagY(48.5) - AXIS_LABEL_HEIGHT / 2, bottom: tagY(48.5) + AXIS_LABEL_HEIGHT / 2 },
+      ].sort((a, b) => a.top - b.top);
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom - 1e-9);
+    } else {
+      expect(tagY(49.5)).toBeCloseTo(101);
+      expect(tagY(50.5)).toBeCloseTo(99);
+      expect(tagY(49)).toBeCloseTo(102);
+    }
   });
 });
