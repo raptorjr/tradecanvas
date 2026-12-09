@@ -45,7 +45,7 @@ export interface SelectionToolbarCallbacks {
 }
 
 /** Workspace-local placement, shared by the active chart's selection toolbar. */
-export type SelectionToolbarPlacement = { mode: 'dock' } | { mode: 'float'; left: number; top: number } | null;
+export type SelectionToolbarPlacement = { mode: 'dock'; fraction?: number } | { mode: 'float'; left: number; top: number } | null;
 export interface SelectionToolbarWorkspace {
   root: HTMLElement;
   dock(): HTMLElement | null;
@@ -112,9 +112,17 @@ export class WidgetSelectionToolbar {
     if (this.workspace) {
       const dock = this.dockBox();
       const root = this.workspace.root.getBoundingClientRect();
-      const over = dock && e.clientX >= root.left + dock.x && e.clientX <= root.left + dock.x + dock.width
-        && e.clientY >= root.top + dock.y && e.clientY <= root.top + dock.y + dock.height;
-      this.workspace.placement = over ? { mode: 'dock' } : { mode: 'float', ...this.pinned };
+      const inRow = dock && e.clientY >= root.top + dock.y && e.clientY <= root.top + dock.y + dock.height;
+      const inGap = dock && e.clientX >= root.left + dock.x && e.clientX <= root.left + dock.x + dock.width;
+      // Once docked, moving sideways beyond either edge clamps to that
+      // edge. Only leaving the row vertically undocks the toolbar.
+      if (dock && inRow && (inGap || this.workspace.placement?.mode === 'dock')) {
+        const travel = dock.width - (this.size?.w ?? 0) - EDGE * 2;
+        const fraction = travel > 0 ? Math.max(0, Math.min(1, (this.pinned.left - dock.x - EDGE) / travel)) : 0.5;
+        this.workspace.placement = { mode: 'dock', fraction };
+      } else {
+        this.workspace.placement = { mode: 'float', ...this.pinned };
+      }
     }
     this.place(this.target);
   };
@@ -298,7 +306,8 @@ export class WidgetSelectionToolbar {
     const dock = placement?.mode === 'dock' ? this.dockBox() : null;
     this.el.classList.toggle('tcw-sel-toolbar--docked', !!dock);
     if (dock) {
-      this.el.style.left = `${Math.round(dock.x + (dock.width - w) / 2)}px`;
+      const fraction = placement?.mode === 'dock' && Number.isFinite(placement.fraction) ? Math.max(0, Math.min(1, placement.fraction!)) : 0.5;
+      this.el.style.left = `${Math.round(dock.x + EDGE + (dock.width - w - EDGE * 2) * fraction)}px`;
       this.el.style.top = `${Math.round(dock.y + (dock.height - h) / 2)}px`;
       return;
     }
@@ -306,7 +315,10 @@ export class WidgetSelectionToolbar {
     if (pinned) {
       const area = workspace ?? bounds;
       const left = Math.max(area.x + EDGE, Math.min(pinned.left, area.x + area.width - w - EDGE));
-      const top = Math.max(area.y + EDGE, Math.min(pinned.top, area.y + area.height - h - EDGE));
+      // A floating toolbar must not obscure controls in the shared top row.
+      const row = this.workspace?.dock()?.parentElement?.getBoundingClientRect();
+      const minTop = row && root ? Math.max(area.y + EDGE, row.bottom - root.top + EDGE) : area.y + EDGE;
+      const top = Math.max(minTop, Math.min(pinned.top, area.y + area.height - h - EDGE));
       this.el.style.left = `${Math.round(left)}px`;
       this.el.style.top = `${Math.round(top)}px`;
       return;

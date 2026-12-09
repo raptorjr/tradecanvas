@@ -226,7 +226,7 @@ export class ChartWidgetGrid {
       let placement: SelectionToolbarPlacement = null;
       try {
         const raw = key ? JSON.parse(browserStorage()?.getItem(key) ?? 'null') : null;
-        if (raw?.mode === 'dock') placement = { mode: 'dock' };
+        if (raw?.mode === 'dock') placement = { mode: 'dock', fraction: Number.isFinite(raw.fraction) ? Math.max(0, Math.min(1, raw.fraction)) : 0.5 };
         else if (raw?.mode === 'float' && Number.isFinite(raw.left) && Number.isFinite(raw.top)) placement = { mode: 'float', left: raw.left, top: raw.top };
       } catch { /* Invalid or unavailable local placement. */ }
       const state: SelectionToolbarWorkspace = {

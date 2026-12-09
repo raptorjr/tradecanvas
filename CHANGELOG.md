@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Docked drawing selection toolbars can slide horizontally within the unused toolbar gap. The remembered relative position adapts to changes in available width; dragging beyond either edge stays docked and cannot cover existing controls.
+
 - In grids with shared drawing controls and toolbar, show the active chart's drawing selection actions only once. Drag the grip into unused space in the shared toolbar to dock; drag out or double-click the grip to return to floating placement. Remember placement locally and fall back to a floating toolbar when space is tight.
 
 - Separate favourite and ordinary symbols with a subtle divider only when both groups are visible. Keep current ATR in its legend and append the historical crosshair reading in parentheses. Confirmed drawing appearance edits now remember the changed fields for future drawings of the same tool, shared across panes, without changing other existing drawings or copying text and coordinates.
