@@ -204,7 +204,7 @@ describe('ChartWidget panels’ prices', () => {
 describe('ChartWidget data window’s indicator values', () => {
   const addIndicators = () => {
     const chart = FakeChart.last;
-    const descriptor = (id: string, name: string) => ({ id, name, defaultConfig: {}, plots: [{ key: 'value', title: name }] });
+    const descriptor = (id: string, name: string) => ({ id, name, placement: id === 'ema' ? 'overlay' : 'panel', defaultConfig: {}, plots: [{ key: 'value', title: name }] });
     chart.indicators = [
       { instanceId: 'ema', id: 'ema', params: {}, visible: true, descriptor: descriptor('ema', 'EMA') },
       { instanceId: 'rsi', id: 'rsi', params: {}, visible: true, descriptor: descriptor('rsi', 'RSI') },
@@ -220,6 +220,21 @@ describe('ChartWidget data window’s indicator values', () => {
     widget.openPanel('dataWindow');
     hoverBar();
     expect(indicatorValues()).toEqual(['100,012.3', '54.32']);
+  });
+
+  it('formats ATR in price units and refreshes an open data window when market precision changes', () => {
+    const chart = FakeChart.last;
+    addIndicators();
+    chart.indicators.push({ instanceId: 'atr', id: 'atr', params: {}, visible: true, descriptor: { id: 'atr', name: 'ATR', placement: 'panel', defaultConfig: {}, plots: [{ key: 'value', title: 'ATR' }] } });
+    chart.outputs.atr = { series: [{ value: 4.26 }] };
+    chart.panes.push({ instanceId: 'atr', rect: { x: 0, y: 400, width: 600, height: 100 } });
+    chart.market = { pricePrecision: 1 };
+    widget.openPanel('dataWindow');
+    hoverBar();
+    expect(indicatorValues()).toEqual(['100,012.3', '54.32', '4.3']);
+    chart.market = { pricePrecision: 2 };
+    chart.emit('marketChange', {});
+    expect(indicatorValues()).toEqual(['100,012.35', '54.32', '4.26']);
   });
 
   it('follow new values under the pointer, as from the indicator worker, without a pointer move', async () => {

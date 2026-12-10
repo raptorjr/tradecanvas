@@ -56,6 +56,7 @@ class FakeChart {
   getAvailableIndicators(): IndicatorDescriptor[] {
     return [...DESCRIPTORS.values(), { id: 'compareSymbol', name: 'Compare Symbol', placement: 'overlay', defaultConfig: { symbol: '' } }];
   }
+  getAlerts(): unknown[] { return []; }
   getOrders(): unknown[] { return []; }
   getPositions(): unknown[] { return []; }
   getFills(): unknown[] { return []; }
