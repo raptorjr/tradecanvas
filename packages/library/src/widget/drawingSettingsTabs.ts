@@ -1,9 +1,10 @@
+import { createWallTimeInput, readWallTimeInput, type WallTimeInputPreferences } from './wallTimeInput.js';
 import type { AnchorPoint, DrawingLevel, DrawingOptionDef, DrawingOptionDefs, DrawingOptions, DrawingStyle } from '@tradecanvas/commons';
 import { ownFillColor } from '@tradecanvas/commons';
 import { createIcon } from './icons.js';
 import { fill, type MessageKey, type Translator } from './i18n.js';
 import type { TextLayout } from './drawingText.js';
-import { checkRow, colorAlpha, colorInput, numberInput, selectInput, settingsRow, toHex, withAlpha } from './settingsControls.js';
+import { checkRow, colorAlpha, colorInput, numberInput, selectInput, settingsRow, setColorInputValue, toHex, withAlpha } from './settingsControls.js';
 
 export type { TextLayout };
 
@@ -139,17 +140,20 @@ function fillRow(style: DrawingStyle, actions: StyleTabActions, followers: Color
     own = true;
     actions.style({ fillColor: withAlpha(hex, alpha), fillOpacity: alpha });
   };
-  const color = named(colorInput(hex, (v) => {
-    hex = v;
+  const color = named(colorInput(withAlpha(hex, alpha), (v) => {
+    hex = toHex(v);
+    if (v !== hex) alpha = colorAlpha(v);
+    opacity.value = String(Math.round(alpha * 100));
     apply();
-  }), t('drawingSettings.fill'));
+  }, t), t('drawingSettings.fill'));
   followers.push((line) => {
     if (own) return;
     hex = toHex(line);
-    color.value = hex;
+    setColorInputValue(color, withAlpha(hex, alpha));
   });
   const opacity = named(numberInput(Math.round(alpha * 100), { min: 0, max: 100, step: 5 }, (v) => {
     alpha = v / 100;
+    setColorInputValue(color, withAlpha(hex, alpha));
     apply();
   }), t('drawingSettings.opacity'));
   const percent = document.createElement('span');
@@ -226,7 +230,7 @@ function levelsEditor(
     const color = named(colorInput(level.color ?? model.style().color, (v) => commit(levels().map((l, i) => (i === index ? { ...l, color: v } : l)))), t('drawingSettings.levelColor') + nth);
     // A level without a colour of its own is drawn in the line's.
     followers.push((line) => {
-      if (levels()[index]?.color === undefined) color.value = toHex(line);
+      if (levels()[index]?.color === undefined) setColorInputValue(color, line);
     });
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -362,7 +366,7 @@ function textBoxSection(style: DrawingStyle, onStyle: (patch: Partial<DrawingSty
   box.appendChild(controlsRow(
     t('drawingSettings.background'),
     inlineCheck(t('drawingSettings.background'), style.textBackground ?? layout.box, (on) => onStyle({ textBackground: on }), true),
-    named(colorInput(background, (v) => onStyle({ fillColor: withAlpha(v, colorAlpha(background)) })), t('drawingSettings.backgroundColor')),
+    named(colorInput(background, (v) => onStyle({ fillColor: v.startsWith('rgba(') ? v : withAlpha(v, colorAlpha(background)) }), t), t('drawingSettings.backgroundColor')),
   ));
   box.appendChild(controlsRow(
     t('drawingSettings.border'),
@@ -394,6 +398,7 @@ function textBoxSection(style: DrawingStyle, onStyle: (patch: Partial<DrawingSty
 
 /** What the Coordinates tab reads and changes. */
 export interface CoordinatesTabActions {
+  inputPreferences?: WallTimeInputPreferences;
   /** An anchor's time as the date and time fields show it (the chart's zone), and back. */
   toWallTime(time: number): { date: string; time: string };
   fromWallTime(date: string, time: string): number | null;
@@ -410,17 +415,18 @@ export function renderCoordinatesTab(body: HTMLElement, anchors: readonly Anchor
   anchors.forEach((anchor, index) => {
     const point = fill(t('drawingSettings.point'), { n: index + 1 });
     const wall = actions.toWallTime(anchor.time);
-    const date = document.createElement('input');
-    date.type = 'date';
+    const date = createWallTimeInput('date', wall.date, actions.inputPreferences);
     date.className = 'tcw-indi-input';
-    date.value = wall.date;
-    const time = document.createElement('input');
-    time.type = 'time';
+    const time = createWallTimeInput('time', wall.time, actions.inputPreferences);
     time.className = 'tcw-indi-input';
-    time.value = wall.time;
     const onTime = () => {
-      const at = actions.fromWallTime(date.value, time.value);
+      const d = readWallTimeInput(date), t = readWallTimeInput(time);
+      date.setAttribute('aria-invalid', String(d === null));
+      time.setAttribute('aria-invalid', String(t === null));
+      if (d === null || t === null) return;
+      const at = actions.fromWallTime(d, t);
       if (at !== null) actions.move(index, { time: at });
+      else date.setAttribute('aria-invalid', 'true');
     };
     date.addEventListener('change', onTime);
     time.addEventListener('change', onTime);

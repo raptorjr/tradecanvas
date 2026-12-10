@@ -398,4 +398,6 @@ export interface IndicatorRenderContext {
   theme: Theme;
   /** Display time zone, with exchange resolved; null means browser local time. Numeric offsets are minutes east of UTC. */
   displayTimeZone?: string | number | null;
+  /** Bottom of the chart legend and stacked indicator rows in plot coordinates (CSS pixels). */
+  legendBottom?: number;
 }

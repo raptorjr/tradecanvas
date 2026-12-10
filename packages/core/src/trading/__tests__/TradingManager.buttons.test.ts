@@ -360,3 +360,122 @@ describe('TradingManager: positions and orders hidden or locked', () => {
     expect(buttonsNow()).not.toContain('addStop');
   });
 });
+
+describe('TradingManager: host-owned working order quantity editor', () => {
+  const order = { id: 'o1', side: 'buy' as const, type: 'limit' as const, price: 30, quantity: 12, quantityEditable: true };
+  const buttons = () => (manager as unknown as { buttons: { x: number; y: number; size: number; width?: number; action: { type: string } }[] }).buttons;
+  const hasQuantity = () => buttons().some(b => b.action.type === 'editOrderQuantity');
+  const render = () => manager.render(recordingCtx().ctx, unitViewport, theme);
+  const prepare = () => { manager.setPositions([]); manager.setOrders([order]); render(); };
+  const centre = () => {
+    const b = buttons().find(b => b.action.type === 'editOrderQuantity')!;
+    return { x: b.x + (b.width ?? b.size) / 2, y: b.y + b.size / 2 };
+  };
+  it('is opt-in, emits only an editor intent on release, never mutates the order, and preserves cancel', () => {
+    expect(hasQuantity()).toBe(false);
+    prepare(); const at = centre();
+    expect(manager.isOverButton(at)).toBe(true);
+    expect(manager.onPointerDown(at, unitViewport)).toBe(true);
+    expect(events).toEqual([]);
+    expect(manager.onPointerUp(at)).toBe(true);
+    expect(events).toEqual([{ event: 'orderQuantityClick', data: { orderId: 'o1', quantity: 12, price: 30 } }]);
+    expect(manager.getOrders()).toEqual([order]);
+    click(buttonCentre('cancelOrder'));
+    expect(events[1]).toEqual({ event: 'orderCancel', data: { orderId: 'o1' } });
+  });
+  it('leaves normal price-line dragging intact', () => {
+    prepare();
+    expect(manager.onPointerDown({ x: 400, y: 70 }, unitViewport)).toBe(true);
+    manager.onPointerMove({ x: 400, y: 60 }, unitViewport);
+    manager.onPointerUp({ x: 400, y: 60 });
+    expect(events).toEqual([{ event: 'orderModify', data: { orderId: 'o1', newPrice: expect.closeTo(40), previousPrice: 30 } }]);
+  });
+  it('suppresses quantity clicks while locked, hidden, non-draggable, changed or cancelled mid-press', () => {
+    prepare(); let at = centre();
+    manager.onPointerDown(at, unitViewport); manager.setLocked(true); manager.onPointerUp(at);
+    render(); expect(hasQuantity()).toBe(false);
+    manager.setLocked(false); prepare(); at = centre();
+    manager.onPointerDown(at, unitViewport); manager.setOrders([{ ...order, quantity: 13 }]); manager.onPointerUp(at);
+    prepare(); at = centre(); manager.onPointerDown(at, unitViewport); manager.cancelPointer(); manager.onPointerUp(at);
+    manager.onPointerDown(at, unitViewport); manager.onPointerUp({ x: at.x, y: at.y - 40 });
+    manager.setOrders([{ ...order, draggable: false }]); render(); expect(hasQuantity()).toBe(false);
+    prepare(); at = centre(); manager.onPointerDown(at, unitViewport); manager.setHidden(true); manager.onPointerUp(at); render();
+    expect(hasQuantity()).toBe(false); expect(events).toEqual([]);
+  });
+});
+
+describe('TradingManager: host-owned quantity split gesture', () => {
+  const order = { id: 'split', side: 'sell' as const, type: 'limit' as const, price: 70, quantity: 5, quantitySplitDraggable: true, quantityEditable: true };
+  const render = () => { const rec = recordingCtx(); manager.render(rec.ctx, unitViewport, theme); return rec.texts; };
+  const prepare = (over = {}) => { manager.setPositions([]); manager.setOrders([{ ...order, ...over }]); render(); return buttonCentre('editOrderQuantity'); };
+  const drag = (at: { x: number; y: number }) => ({ x: 200, y: at.y + 10 });
+  it('previews the selected quantity and emits only one host intent on release, leaving the book unchanged', () => {
+    const at = prepare();
+    manager.onPointerDown(at, unitViewport);
+    expect(manager.onQuantityGestureKeyDown('2')).toBe(true);
+    expect(manager.onQuantityGestureKeyDown('2', true)).toBe(true);
+    expect(manager.onQuantityGestureKeyDown('x')).toBe(false);
+    expect(render()).toContain('2/5');
+    expect(events).toEqual([]);
+    manager.onPointerMove(drag(at), unitViewport);
+    const labels = render();
+    expect(labels).toContain('2');
+    expect(labels).toContain('3');
+    expect(manager.getOrders()).toEqual([order]);
+    expect(events).toEqual([]);
+    manager.onPointerUp(drag(at));
+    expect(events).toEqual([{ event: 'orderQuantityDrag', data: { orderId: 'split', quantity: 5, moveQuantity: 2, previousPrice: 70, newPrice: expect.closeTo(60) } }]);
+    expect(manager.getOrders()).toEqual([order]);
+    expect(manager.onQuantityGestureKeyDown('2')).toBe(false);
+  });
+  it('defaults to one, clamps oversize and accepts multi-digit or corrected quantity', () => {
+    for (const [digits, expected] of [[[], 1], [['9'], 5], [['1', '2'], 5], [['4', 'Backspace', '2'], 2]] as const) {
+      events.length = 0;
+      const at = prepare();
+      manager.onPointerDown(at, unitViewport);
+      for (const key of digits) manager.onQuantityGestureKeyDown(key);
+      manager.onPointerMove(drag(at), unitViewport);
+      manager.onPointerUp(drag(at));
+      expect(events).toHaveLength(1);
+      expect(events[0].data).toMatchObject({ moveQuantity: expected });
+    }
+    events.length = 0;
+    const at = prepare({ quantity: 50 });
+    manager.onPointerDown(at, unitViewport);
+    manager.onQuantityGestureKeyDown('1');
+    manager.onQuantityGestureKeyDown('2');
+    manager.onPointerMove(drag(at), unitViewport);
+    manager.onPointerUp(drag(at));
+    expect(events[0].data).toMatchObject({ moveQuantity: 12, quantity: 50 });
+  });
+  it('does not send for a cancelled, changed, locked, hidden or outside gesture', () => {
+    for (const cancel of [
+      () => manager.onQuantityGestureKeyDown('Escape'),
+      () => manager.setOrders([{ ...order, quantity: 4 }]),
+      () => manager.setLocked(true),
+      () => manager.setHidden(true),
+      () => manager.cancelPointer(),
+      () => manager.cancelQuantityGesture(),
+    ]) {
+      manager.setLocked(false); manager.setHidden(false);
+      const at = prepare();
+      manager.onPointerDown(at, unitViewport);
+      manager.onPointerMove(drag(at), unitViewport);
+      cancel();
+      manager.onPointerUp(drag(at));
+    }
+    manager.setLocked(false); manager.setHidden(false);
+    const at = prepare(); manager.onPointerDown(at, unitViewport); manager.onPointerMove(drag(at), unitViewport); manager.onPointerUp({ x: -100, y: 50 });
+    expect(events).toEqual([]);
+  });
+  it('preserves the ordinary quantity editor click and does not turn its drag into a split without opt-in', () => {
+    const at = prepare({ quantitySplitDraggable: false });
+    manager.onPointerDown(at, unitViewport);
+    expect(manager.onQuantityGestureKeyDown('2')).toBe(false);
+    manager.onPointerMove(drag(at), unitViewport);
+    manager.onPointerUp(drag(at));
+    expect(events).toEqual([]);
+    click(at);
+    expect(events[0]).toEqual({ event: 'orderQuantityClick', data: { orderId: 'split', quantity: 5, price: 70 } });
+  });
+});

@@ -23,7 +23,7 @@ const ROW = TAG_HEIGHT + 1;
  * (an icon, or a word in a colour) that acts on the line.
  */
 export type TagCell =
-  | { kind: 'stamp'; text: string }
+  | { kind: 'stamp'; text: string; action?: LineButtonAction }
   | { kind: 'text'; text: string; color?: string }
   /** `active`: what the button switches is on (a stop that is trailing); it is drawn filled. */
   | { kind: 'button'; icon: IconDef; action: LineButtonAction; active?: boolean }
@@ -83,7 +83,7 @@ function cellWidth(ctx: CanvasRenderingContext2D, cell: TagCell, theme: Theme): 
   ctx.font = cellFont(cell, theme);
   const width = Math.ceil(ctx.measureText(cell.text).width) + CELL_PAD * 2;
   // A button of words is never narrower than an icon's: a finger has to find it.
-  return cell.kind === 'button' ? Math.max(TAG_HEIGHT, width) : width;
+  return cell.kind === 'button' || (cell.kind === 'stamp' && cell.action) ? Math.max(TAG_HEIGHT, width) : width;
 }
 
 /** A tag's width: its cells side by side. */
@@ -261,7 +261,12 @@ function drawTag(
     } else {
       ctx.font = cellFont(cell, theme);
       ctx.fillStyle = cell.kind === 'stamp' ? labelTextColor(tag.color) : cell.color ?? theme.text;
-      ctx.fillText(cell.text, at + CELL_PAD, middle);
+      if (cell.kind === 'stamp' && cell.action) {
+        ctx.textAlign = 'center';
+        ctx.fillText(cell.text, at + w / 2, middle);
+        ctx.textAlign = 'left';
+        buttons.push({ x: at, y: top, size: TAG_HEIGHT, width: w, action: cell.action });
+      } else ctx.fillText(cell.text, at + CELL_PAD, middle);
     }
     at += w;
   });

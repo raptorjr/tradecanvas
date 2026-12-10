@@ -7,6 +7,9 @@ import type { RenderContext } from '../RenderEngine.js';
 import { PriceAxis } from '../../axis/PriceAxis.js';
 import { SessionBreaks } from '../../ui/SessionBreaks.js';
 import { AXIS_LABEL_HEIGHT } from '../../ui/axisValueLabels.js';
+import { CurrentPriceLine } from '../../realtime/CurrentPriceLine.js';
+import { BarCountdown } from '../../ui/BarCountdown.js';
+import { CrosshairHandler } from '../../interaction/CrosshairHandler.js';
 
 /** jsdom has no 2D context: a recorder that accepts any call or assignment. */
 function fakeContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
@@ -934,6 +937,25 @@ describe('RenderEngine — the price limits’ colours', () => {
 });
 
 describe('RenderEngine — overlay value tags on the price axis', () => {
+  it.each([true, false])('uses the overlap setting for coincident indicator tags (%s)', (align) => {
+    const { ctx } = makeContext();
+    ctx.alignAxisLabels = align;
+    ctx.indicatorEngine = {
+      ...fakeIndicators([]),
+      getLatestOverlayValues: () => [{ value: 50, color: '#f00' }, { value: 50, color: '#0f0' }],
+    } as unknown as RenderContext['indicatorEngine'];
+    engine.setRenderContext(ctx);
+    engine.start();
+    engine.requestRender(LayerType.Main);
+    const fillText = vi.fn();
+    engine.layerManager.getLayer(LayerType.Main)!.ctx.fillText = fillText;
+    runFrame();
+    const tags = fillText.mock.calls.filter(([text]) => text === '50.00');
+    expect(tags).toHaveLength(2);
+    if (align) expect(tags[0][2]).not.toBe(tags[1][2]);
+    else expect(tags[0][2]).toBe(tags[1][2]);
+  });
+
   /** The texts the scene canvas got with an overlay line at 110, on a 0 to 200 view, in `numberLocale`. */
   function tagTexts(viewport: Partial<ViewportState>, numberLocale?: string): string[] {
     const { ctx } = makeContext();
@@ -1073,5 +1095,77 @@ describe('RenderEngine — a drawing’s span on the axes', () => {
 
   it('marks none when switched off', () => {
     expect(spans(false).renderSpan).not.toHaveBeenCalled();
+  });
+});
+
+describe('RenderEngine — drawing price tags beside a forming candle', () => {
+  it.each([true, false])('renders drawing labels and live price/countdown without changing their prices (align=%s)', align => {
+    vi.spyOn(Date, 'now').mockReturnValue(1700000005000);
+    const { ctx } = makeContext();
+    ctx.theme = DARK_THEME;
+    ctx.alignAxisLabels = align;
+    ctx.data = [{ time: 1700000000, open: 51, high: 52, low: 49, close: 50, volume: 1 }];
+    const live = new CurrentPriceLine();
+    live.setPricePrecision(2);
+    live.setPrice(50, 51);
+    ctx.currentPriceLine = live;
+    const timer = new BarCountdown();
+    timer.setTimeframeMs(60000);
+    ctx.barCountdown = timer;
+    const handler = new CrosshairHandler();
+    handler.setData(ctx.data);
+    ctx.crosshairHandler = handler;
+    const levels = [49.5, 50.5, 49];
+    const spans = levels.map(price => ({ prices: [price], times: [], color: '#ffff00', viewport: ctx.viewport }));
+    ctx.drawingRenderer = { render: () => {}, renderHover: () => {}, axisSpans: () => spans } as unknown as RenderContext['drawingRenderer'];
+    ctx.indicatorEngine = {
+      ...fakeIndicators([]),
+      getLatestOverlayValues: () => [{ value: 10, color: '#f00' }, { value: 48.5, color: '#0f0' }],
+    } as unknown as RenderContext['indicatorEngine'];
+    engine.setRenderContext(ctx);
+    engine.start();
+    const scene = vi.fn(), hover = vi.fn();
+    engine.layerManager.getLayer(LayerType.Main)!.ctx.fillText = scene;
+    engine.layerManager.getLayer(LayerType.Hover)!.ctx.fillText = hover;
+    runFrame();
+    const tagY = (price: number) => {
+      const call = scene.mock.calls.find(([text]) => Number(String(text).replaceAll(',', '')) === price);
+      expect(call).toBeDefined();
+      return Number(call![2]);
+    };
+    expect(live.getTag()!.y).toBe(90);
+    expect(hover.mock.calls.some(([text, , y]) => text === '0:55' && y === 118)).toBe(true);
+    expect(spans.map(s => s.prices[0])).toEqual(levels);
+    if (align) {
+      const boxes = [
+        { top: 90, bottom: 126 },
+        ...levels.map(price => ({ top: tagY(price) - 10, bottom: tagY(price) + 10 })),
+        { top: tagY(10) - AXIS_LABEL_HEIGHT / 2, bottom: tagY(10) + AXIS_LABEL_HEIGHT / 2 },
+      ].sort((a, b) => a.top - b.top);
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom - 1e-9);
+      // A lower-priority indicator whose own slot is full is omitted, as before.
+      expect(scene.mock.calls.some(([text]) => Number(String(text)) === 48.5)).toBe(false);
+    } else {
+      expect(tagY(48.5)).toBeCloseTo(103);
+      expect(tagY(49.5)).toBeCloseTo(101);
+      expect(tagY(50.5)).toBeCloseTo(99);
+      expect(tagY(49)).toBeCloseTo(102);
+    }
+  });
+});
+
+describe('folded indicator latest value', () => {
+  it.each([true,false])('shows the latest value in a folded pane header only when enabled (%s)', enabled => {
+    const {ctx}=makeContext();
+    ctx.theme=DARK_THEME;
+    ctx.indicatorValueLabels=enabled;
+    ctx.indicatorEngine={...fakeIndicators([]),getLatestValues:()=>[{value:4.25,color:'#123456'}]} as unknown as RenderContext['indicatorEngine'];
+    ctx.panels=[{instanceId:'atr',rect:{x:0,y:200,width:300,height:20},viewport:{...ctx.viewport,chartRect:{x:0,y:220,width:300,height:0}}}];
+    engine.setRenderContext(ctx);
+    engine.start();
+    const text=vi.fn();
+    engine.layerManager.getLayer(LayerType.Main)!.ctx.fillText=text;
+    runFrame();
+    expect(text.mock.calls.some(([value,x,y])=>value==='4.25'&&x>300&&y===210)).toBe(enabled);
   });
 });

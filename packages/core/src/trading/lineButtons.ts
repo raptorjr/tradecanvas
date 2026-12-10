@@ -3,6 +3,7 @@ import type { Point } from '@tradecanvas/commons';
 /** What a button on an order or position line does. */
 export type LineButtonAction =
   | { type: 'cancelOrder'; orderId: string }
+  | { type: 'editOrderQuantity'; orderId: string; quantity: number; price: number }
   | { type: 'closePosition'; positionId: string }
   | { type: 'reversePosition'; positionId: string }
   | { type: 'removeStop'; positionId: string; which: 'stopLoss' | 'takeProfit' }
@@ -29,6 +30,7 @@ const SLOP = 2;
 export function sameLineAction(a: LineButtonAction, b: LineButtonAction): boolean {
   if (a.type !== b.type) return false;
   if (a.type === 'cancelOrder') return a.orderId === (b as typeof a).orderId;
+  if (a.type === 'editOrderQuantity') { const other = b as typeof a; return a.orderId === other.orderId && a.quantity === other.quantity && a.price === other.price; }
   if (a.type === 'removeStop' || a.type === 'addStop') return a.positionId === (b as typeof a).positionId && a.which === (b as typeof a).which;
   return a.positionId === (b as typeof a).positionId;
 }
