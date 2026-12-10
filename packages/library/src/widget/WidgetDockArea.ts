@@ -1,5 +1,5 @@
 import type { OHLCBar } from '@tradecanvas/commons';
-import { tickerOf } from '@tradecanvas/commons';
+import { tickerOf, formatVolumeLoc } from '@tradecanvas/commons';
 import { valuePlots } from '@tradecanvas/core';
 import type { DockPageHandle, DockPageSpec, DockPanelId, WidgetPanel } from './types.js';
 import { createIcon } from './icons.js';
@@ -203,7 +203,7 @@ export class WidgetDockArea {
       // The values drawn: a recompute in the indicator worker is not finished here on each move.
       const series = this.host.chart.getIndicatorOutput(ind.instanceId, { drawn: true })?.series;
       const point = series?.[idx] ?? null;
-      const inPriceUnits = !inOwnPane.has(ind.instanceId) && readsChartPrices(ind);
+      const inPriceUnits = readsChartPrices(ind, inOwnPane.has(ind.instanceId));
       // The drawn lines by their titles ("Signal"), else every field by its key.
       const fields = (ind.descriptor.plots ? valuePlots(ind.descriptor.plots) : undefined)?.map((p) => [p.key, p.title] as const)
         ?? Object.keys(point ?? {}).map((k) => [k, k] as const);
@@ -212,7 +212,7 @@ export class WidgetDockArea {
             .filter(([key]) => typeof point[key] === 'number' && Number.isFinite(point[key]))
             .map(([key, title]) => {
               const value = point[key] as number;
-              return { key: title, value, text: this.host.indicatorValueText(value, inPriceUnits, locale) };
+              return { key: title, value, text: ind.descriptor.legendValueFormat === 'volume' ? formatVolumeLoc(value, locale) : this.host.indicatorValueText(value, inPriceUnits, locale) };
             })
         : [];
       return { name: ind.descriptor.name, values };

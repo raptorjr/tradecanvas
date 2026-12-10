@@ -16,6 +16,7 @@ const DEFAULTS: Record<string, Record<string, unknown>> = {
   ema: { period: 9, source: 'close' },
   bb: { period: 20, stdDev: 2 },
   rsi: { period: 14 },
+  atr: { period: 14 },
   psar: { step: 0.02, max: 0.2 },
   wma: { period: 9 },
   macd: { fast: 12, slow: 26, signal: 9 },
@@ -32,6 +33,7 @@ const OUTPUT: Record<string, (i: number) => Record<string, number>> = {
   ema: () => ({ value: 101.5 }),
   bb: () => ({ upper: 105, middle: 101, lower: 97 }),
   rsi: () => ({ value: 54.321 }),
+  atr: (i) => ({ value: i === BARS - 1 ? 4.26 : 3.14 }),
   psar: () => ({ value: 99.5, trend: 1 }),
   wma: (i) => ({ value: i + FakeChart.last.bump }),
   macd: (i) => (i < 5 ? { macd: 0.5 } : { macd: 0.5, signal: 0.4 }),
@@ -91,9 +93,10 @@ class FakeChart {
   getLegendBottom(): number { return this.legendBottom; }
   isTimeAligned(): boolean { return this.timeAligned; }
   getIndicatorStyle() { return { colors: [...PALETTE], lineWidths: [1.5], opacity: 1 }; }
-  formatPrice(v: number): string { return v.toFixed(2); }
+  pricePrecision = 2;
+  formatPrice(v: number): string { return v.toFixed(this.pricePrecision); }
   getIndicatorPanes() {
-    return this.indicators.filter((i) => i.id === 'rsi').map((i, n) => ({ instanceId: i.instanceId, rect: { x: 0, y: 300 + n * 100, width: 600, height: 100 } }));
+    return this.indicators.filter((i) => i.id === 'rsi' || i.id === 'atr').map((i, n) => ({ instanceId: i.instanceId, rect: { x: 0, y: 300 + n * 100, width: 600, height: 100 } }));
   }
   getIndicatorOutput(instanceId: string) {
     const ind = this.indicators.find((i) => i.instanceId === instanceId);
@@ -295,6 +298,27 @@ describe('on-chart indicator legend', () => {
     // which on a phone covered its values.
     expect(rsi.style.maxWidth).toBe('541px');
     expect(values(rsi).map((v) => v.textContent)).toEqual(['54.32']);
+  });
+
+  it('formats ATR and price overlays in the market decimals without changing RSI, including historical ATR', async () => {
+    const chart = FakeChart.last;
+    chart.pricePrecision = 1;
+    chart.addIndicator('atr');
+    chart.addIndicator('ema');
+    chart.addIndicator('rsi');
+    chart.emit('crosshairMove', { barIndex: 3, point: { x: 10, y: 10 } });
+    await frame();
+    const byName = (name: string) => rows().find(r => r.querySelector('.tcw-ind-legend-name')?.textContent?.startsWith(name))!;
+    const texts = (name: string) => values(byName(name)).map(v => v.textContent);
+    expect(texts('ATR')).toEqual(['4.3', '(3.1)']);
+    expect(texts('EMA')).toEqual(['101.5']);
+    expect(texts('RSI')).toEqual(['54.32']);
+    chart.pricePrecision = 2;
+    chart.emit('marketChange', {});
+    await frame();
+    expect(texts('ATR')).toEqual(['4.26', '(3.14)']);
+    expect(texts('EMA')).toEqual(['101.50']);
+    expect(texts('RSI')).toEqual(['54.32']);
   });
 
   it('keeps a pane’s buttons the wider room they take for a finger on a coarse pointer', async () => {

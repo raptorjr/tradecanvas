@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Indicator legend and Data Window readouts for price overlays and price-distance studies such as ATR follow the market's price precision, independent of their pane placement. Dimensionless studies and volume retain their own formatting.
+
 - Matching-symbol crosshair price lines and price labels remain visible when the synchronized time is outside the recipient chart's horizontal viewport. Each axis is clipped independently.
 
 - Host chart grids can optionally synchronize absolute crosshair prices across matching symbols, independently of zoom and timeframe. Time-only synchronization remains the default; different symbols share time only.

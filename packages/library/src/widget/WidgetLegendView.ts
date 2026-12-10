@@ -5,8 +5,8 @@ import { indicatorPointAt, legendValues, atrReadout } from './legendValues.js';
 import { compareLegendRows } from './compareLegend.js';
 import { coarsePointer } from './formControls.js';
 import { pickHostItem, withHostItems } from './hostMenus.js';
-import { CHART_SPACING, formatVolumeLoc, type ChartDensity } from '@tradecanvas/commons';
-import { SYMBOL_INDICATOR_IDS } from '@tradecanvas/core';
+import { CHART_SPACING, formatVolumeLoc, parseIndicatorSource, type ChartDensity, type IndicatorDescriptor } from '@tradecanvas/commons';
+import { SYMBOL_INDICATOR_IDS, sourceParam } from '@tradecanvas/core';
 import type { ChartWidget } from './ChartWidget.js';
 
 /** A pane's row starts below the divider's grab zone (±6 px), so it never blocks a resize. */
@@ -69,13 +69,31 @@ export function legendRowInset(chart: { getDensity?: () => ChartDensity }): numb
 /** How far under the OHLCV legend's foot the indicator rows start (px). */
 export const STACK_GAP = 1;
 
+// These built-in pane studies return distances or differences in the price
+// of their input. In particular ATR is not a dimensionless oscillator.
+const PRICE_DISTANCE_STUDIES = new Set([
+  'atr', 'tr', 'adr', 'macd', 'mom', 'po', 'dpo', 'stddev', 'stderror',
+  'elderray', 'ao', 'ac', 'qstick',
+]);
+
 /**
- * Whether an indicator's lines are in the chart's own prices, written as it
- * writes them: not another symbol's (a compare, a spread, a ratio), nor one
- * on a scale of its own on the left.
+ * Price units are not determined by where a study is displayed. Recognize
+ * price distances in their own pane and price overlays moved to another
+ * pane. Do not assume units for a line sourced from another indicator, an
+ * external symbol, a volume study, or an independent scale.
  */
-export function readsChartPrices(ind: { id: string; scale?: 'left' }): boolean {
-  return !SYMBOL_INDICATOR_IDS.has(ind.id) && ind.scale !== 'left';
+export function readsChartPrices(ind: {
+  id: string;
+  scale?: 'left';
+  descriptor: Pick<IndicatorDescriptor, 'placement' | 'inputs' | 'independentScale' | 'legendValueFormat'>;
+  params?: Readonly<Record<string, unknown>>;
+}, inOwnPane: boolean): boolean {
+  if (SYMBOL_INDICATOR_IDS.has(ind.id) || ind.descriptor.independentScale || ind.descriptor.legendValueFormat === 'volume') return false;
+  const source = sourceParam(ind.descriptor);
+  if (source && parseIndicatorSource(ind.params?.[source])) return false;
+  if (PRICE_DISTANCE_STUDIES.has(ind.id)) return true;
+  // An unclassified separate scale must keep its own precision.
+  return ind.scale !== 'left' && (!inOwnPane || ind.descriptor.placement === 'overlay');
 }
 
 /** What the legend reads of the widget around it, and asks of it. */
@@ -161,7 +179,7 @@ export class WidgetLegendView {
       const offInterval = ind.visible && ind.shown === false && !offChartType;
       const values = offInterval || offChartType ? [] : legendValues(ind.descriptor, point, style?.colors ?? [], style?.plots);
       const format = (value: number) => ind.descriptor.legendValueFormat === 'volume' ? formatVolumeLoc(value, locale)
-        : this.host.indicatorValueText(value, pane === null && !ind.descriptor.independentScale && readsChartPrices(ind), locale);
+        : this.host.indicatorValueText(value, readsChartPrices(ind, pane !== null), locale);
       // ATR is used for current risk sizing, not just inspecting history.
       // Its first figure stays current, with the hovered bar in parentheses.
       const readout = ind.id === 'atr' && !offInterval && !offChartType

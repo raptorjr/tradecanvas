@@ -849,7 +849,7 @@ export class ChartWidget {
       this.refreshPriceTexts();
     });
     // A market set after the bars may name the zone their days start in.
-    this.chart.on('marketChange', () => this.rebuildForZone());
+    this.chart.on('marketChange', () => { this.rebuildForZone(); this.refreshPriceTexts(); });
     this.refreshSymbolTitle();
 
     // Symbol info: the panel, and the market's status in the status bar,
@@ -3201,6 +3201,7 @@ export class ChartWidget {
 
   /** The prices the panels show, written again in the decimals the chart has now. */
   private refreshPriceTexts(): void {
+    this.legend.scheduleLegend();
     this.alerting.refreshAlerts();
     this.trading.refreshAccountSoon();
     if (this.dataWindow?.isOpen()) this.dataWindow.render(this.docking.buildDataWindowModel());
