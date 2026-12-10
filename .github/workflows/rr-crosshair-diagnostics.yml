@@ -1,0 +1,28 @@
+name: RR crosshair diagnostics
+on:
+  push:
+    branches: [feat/rrmetrics-crosshair-price-sync]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@tradecanvas/chart..." build
+      - name: Focused crosshair tests
+        run: |
+          pnpm --filter @tradecanvas/core exec vitest run src/interaction/__tests__/CrosshairHandler.test.ts
+          pnpm --filter @tradecanvas/chart exec vitest run src/widget/__tests__/ChartWidgetGrid.test.ts
+      - name: Generate documentation and report exact diff
+        if: always()
+        run: |
+          pnpm docs:gen
+          git diff --stat
+          git diff --no-ext-diff -- demo/static/llms-full.txt
