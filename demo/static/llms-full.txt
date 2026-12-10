@@ -312,6 +312,7 @@ A tool of your own (`registerPlugin({ kind: 'drawing', plugin })`) is named by i
 Positions and orders get a tag at the right end of their lines (quantity, side, open profit;
 what a stop or a target would make) with × and ⇅ (`setTradingConfig({ lineButtons })`), and
 their prices on the axis; a press on an order's, a stop's or a target's tag drags its line.
+Opt in per working order with `quantityEditable: true` and listen for `orderQuantityClick` (payload: orderId, quantity, price) to open a host-owned editor. The chart does not change quantity or send this UI intent to an execution adapter.
 
 ## Signals, trades and replay
 
