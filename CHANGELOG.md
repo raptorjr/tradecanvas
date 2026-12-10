@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Optional host-owned quantity split dragging with numeric selection and a non-mutating preview on working order tags.
+
 - Opt-in working-order quantity-tag click intent for host-owned editors; preserves price dragging and execution adapter boundaries.
 
 - A folded indicator pane no longer reserves width for value-axis tags it does not display.

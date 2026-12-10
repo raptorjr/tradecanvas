@@ -53,6 +53,7 @@ export type {
   VisibleRangeChangePayload,
   OrderModifyPayload,
   OrderQuantityClickPayload,
+  OrderQuantityDragPayload,
   OrderCancelPayload,
   PositionModifyPayload,
   PositionClosePayload,

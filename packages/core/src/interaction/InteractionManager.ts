@@ -824,7 +824,19 @@ export class InteractionManager {
       }
     };
     // Keys let go in another window never reach this one.
-    const onWindowBlur = () => this.drawingManager?.setModifiers({ ctrl: false, shift: false });
+    const onWindowBlur = () => {
+      this.drawingManager?.setModifiers({ ctrl: false, shift: false });
+      this.tradingManager?.cancelQuantityGesture();
+    };
+
+    // Capture only keys belonging to a held quantity tag, before widget and
+    // host shortcuts can treat digits as interval or symbol commands.
+    const onQuantityKey = (e: KeyboardEvent) => {
+      if ((!pressActive && !this.touchActive) || lastPressedChart !== this.element || focusInOverlay() || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!this.tradingManager?.onQuantityGestureKeyDown(e.key, e.repeat)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
 
     const onKeyDown = (e: KeyboardEvent) => {
       onModifierKey(e);
@@ -1130,6 +1142,7 @@ export class InteractionManager {
     this.element.addEventListener('touchmove', onTouchMove, { passive: false });
     this.element.addEventListener('touchend', onTouchEnd);
     this.element.addEventListener('touchcancel', onTouchCancel);
+    window.addEventListener('keydown', onQuantityKey, true);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('keyup', onModifierKey);
     window.addEventListener('blur', onWindowBlur);
@@ -1153,6 +1166,7 @@ export class InteractionManager {
       () => this.element.removeEventListener('touchmove', onTouchMove),
       () => this.element.removeEventListener('touchend', onTouchEnd),
       () => this.element.removeEventListener('touchcancel', onTouchCancel),
+      () => window.removeEventListener('keydown', onQuantityKey, true),
       () => document.removeEventListener('keydown', onKeyDown),
       () => window.removeEventListener('resize', onWindowResize),
       () => document.removeEventListener('scroll', onAnyScroll, { capture: true }),

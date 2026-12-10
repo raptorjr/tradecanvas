@@ -1,0 +1,80 @@
+import type { OrderQuantityDragPayload, Point, TradingOrder, ViewportState } from '@tradecanvas/commons';
+import { priceToY, yToPrice } from '../viewport/ScaleMapping.js';
+import { clampToPlot } from './plot.js';
+
+/** Host-owned quantity drag; preview copies never enter the order book. */
+export class OrderQuantityGesture {
+  private digits = '';
+  private moved = false;
+  private price: number;
+  private viewport: ViewportState;
+  private readonly offset: number;
+
+  constructor(private readonly source: TradingOrder, private readonly start: Point, viewport: ViewportState) {
+    this.source = { ...source };
+    this.start = { ...start };
+    this.price = source.price;
+    this.viewport = viewport;
+    this.offset = priceToY(source.price, viewport) - start.y;
+  }
+
+  static enabled(order: TradingOrder | undefined): order is TradingOrder {
+    return !!order && order.quantitySplitDraggable === true && order.draggable !== false
+      && Number.isSafeInteger(order.quantity) && order.quantity > 0 && Number.isFinite(order.price);
+  }
+
+  matches(order: TradingOrder | undefined): boolean {
+    return OrderQuantityGesture.enabled(order) && order.id === this.source.id && order.price === this.source.price
+      && order.quantity === this.source.quantity && order.side === this.source.side && order.type === this.source.type
+      && order.label === this.source.label;
+  }
+
+  get orderId(): string { return this.source.id; }
+  get quantity(): number { return Math.min(this.source.quantity, Math.max(1, Number(this.digits))); }
+  get dragging(): boolean { return this.moved; }
+  get plainClick(): boolean { return !this.moved && this.digits === ''; }
+
+  key(key: string, repeat: boolean): boolean {
+    if (/^\d$/.test(key)) {
+      // Ignore auto-repeat so a held 2 does not become 22.
+      if (!repeat && this.digits.length < 32) this.digits += key;
+      return true;
+    }
+    if (key === 'Backspace') {
+      this.digits = this.digits.slice(0, -1);
+      return true;
+    }
+    return false;
+  }
+
+  move(pos: Point, viewport: ViewportState, threshold: number): void {
+    this.viewport = viewport;
+    if (!this.moved && Math.abs(pos.y - this.start.y) < threshold) return;
+    this.moved = true;
+    this.price = yToPrice(clampToPlot(pos.y + this.offset, viewport), viewport);
+  }
+
+  // Copies share the source ID only in the renderer; no preview controls
+  // are enabled. The host's actual order book stays intact.
+  preview(orders: TradingOrder[]): TradingOrder[] {
+    if (!this.moved) return orders;
+    const selected = this.quantity;
+    return orders.flatMap(order => {
+      if (order.id !== this.source.id) return [order];
+      const base = { ...order, draggable: false, quantityEditable: false, quantitySplitDraggable: false };
+      return [
+        ...(selected < order.quantity ? [{ ...base, quantity: order.quantity - selected }] : []),
+        { ...base, quantity: selected, price: this.price },
+      ];
+    });
+  }
+
+  finish(pos: Point | undefined): OrderQuantityDragPayload | null {
+    if (!this.moved || !pos) return null;
+    const { chartRect: r } = this.viewport;
+    if (pos.x < r.x || pos.x > r.x + r.width || pos.y < r.y || pos.y > r.y + r.height) return null;
+    const price = yToPrice(clampToPlot(pos.y + this.offset, this.viewport), this.viewport);
+    if (!Number.isFinite(price) || price === this.source.price) return null;
+    return { orderId: this.source.id, quantity: this.source.quantity, moveQuantity: this.quantity, previousPrice: this.source.price, newPrice: price };
+  }
+}

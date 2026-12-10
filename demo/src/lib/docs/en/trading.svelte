@@ -487,3 +487,5 @@ chart.setExecutionHistory([]) // clear
 
 <h2>Host-owned order quantity editor</h2>
 <p>Opt in per working order with <code>quantityEditable: true</code> and listen for <code>orderQuantityClick</code> (order ID, quantity and price). The click requests an editor; the chart does not amend the order or call an execution adapter. The rest of the tag still drags the price. Locked or non-draggable orders do not offer the control.</p>
+
+<p>For integer-quantity host orders, opt in separately with <code>quantitySplitDraggable: true</code>. Hold the quantity tag, optionally type digits (default one, clamped to the source quantity), then drag and release. <code>orderQuantityDrag</code> reports the order ID, original quantity, selected <code>moveQuantity</code>, previous price and destination price. Escape or a changed source cancels the preview. The chart never submits an order or changes its stored order book. The host validates the intent, including tick size, price and account scope, before any execution.</p>

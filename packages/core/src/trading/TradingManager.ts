@@ -14,6 +14,7 @@ import { priceToY, yToPrice } from '../viewport/ScaleMapping.js';
 import { OrderRenderer } from './OrderRenderer.js';
 import { PositionRenderer } from './PositionRenderer.js';
 import { TradingDragHandler } from './TradingDragHandler.js';
+import { OrderQuantityGesture } from './OrderQuantityGesture.js';
 import { TradingContextMenu } from './TradingContextMenu.js';
 import { BracketTool, bracketRiskReward } from './BracketTool.js';
 import { OrderDraftTool } from './OrderDraftTool.js';
@@ -37,6 +38,7 @@ export class TradingManager {
   private orderRenderer = new OrderRenderer();
   private positionRenderer = new PositionRenderer();
   private dragHandler: TradingDragHandler;
+  private quantityGesture: OrderQuantityGesture | null = null;
   private contextMenu = new TradingContextMenu();
   private bracket = new BracketTool();
   private orderDraft = new OrderDraftTool();
@@ -82,6 +84,8 @@ export class TradingManager {
 
   setOrders(orders: TradingOrder[]): void {
     this.orders = orders;
+    const gesture = this.quantityGesture;
+    if (gesture && !gesture.matches(orders.find(o => o.id === gesture.orderId))) this.cancelQuantityGesture();
     this.requestRender?.();
   }
 
@@ -108,6 +112,7 @@ export class TradingManager {
     this.hidden = hidden;
     if (hidden) {
       this.dragHandler.cancel();
+      this.cancelQuantityGesture();
       if (this.armed?.type === 'editOrderQuantity') this.armed = null;
     }
     this.requestRender?.();
@@ -127,6 +132,7 @@ export class TradingManager {
     this.locked = locked;
     if (locked) {
       this.dragHandler.cancel();
+      this.cancelQuantityGesture();
       if (this.armed?.type === 'editOrderQuantity') this.armed = null;
     }
     this.requestRender?.();
@@ -180,6 +186,7 @@ export class TradingManager {
 
   setConfig(config: Partial<TradingConfig>): void {
     Object.assign(this.config, config);
+    if (!this.config.enabled) this.cancelQuantityGesture();
     this.requestRender?.();
   }
 
@@ -211,6 +218,24 @@ export class TradingManager {
 
   /** The button pressed: it acts when released over it (dragging off cancels). */
   private armed: LineButtonAction | null = null;
+
+  /** Consume only quantity keys while a host-opted-in tag is held. */
+  onQuantityGestureKeyDown(key: string, repeat = false): boolean {
+    if (!this.quantityGesture) return false;
+    if (key === 'Escape') return this.cancelQuantityGesture();
+    if (!this.quantityGesture.key(key, repeat)) return false;
+    this.requestRender?.();
+    return true;
+  }
+
+  /** Discard a quantity gesture without emitting an order intent. */
+  cancelQuantityGesture(): boolean {
+    if (!this.quantityGesture) return false;
+    this.quantityGesture = null;
+    this.armed = null;
+    this.requestRender?.();
+    return true;
+  }
 
   /** Whether `pos` is over a button on an order or position line. */
   isOverButton(pos: Point): boolean {
@@ -359,6 +384,14 @@ export class TradingManager {
     if (button) {
       if (button.action.type === 'editOrderQuantity' && (this.hidden || this.locked)) return false;
       this.armed = button.action;
+      if (button.action.type === 'editOrderQuantity') {
+        const action = button.action;
+        const order = this.orders.find(o => o.id === action.orderId);
+        if (OrderQuantityGesture.enabled(order) && order.quantity === action.quantity && order.price === action.price) {
+          this.quantityGesture = new OrderQuantityGesture(order, pos, viewport);
+          this.requestRender?.();
+        }
+      }
       return true;
     }
     if (this.locked) return false;
@@ -402,6 +435,11 @@ export class TradingManager {
   }
 
   onPointerMove(pointer: Point, viewport: ViewportState): boolean {
+    if (this.quantityGesture) {
+      this.quantityGesture.move(pointer, viewport, this.config.dragThreshold ?? 3);
+      this.requestRender?.();
+      return true;
+    }
     if (this.armed) return true;
     // Dragged by its tag, the line keeps its distance from the pointer, and stays on the plot.
     const pos = this.grabOffset === 0 && !this.dragHandler.getDragState()?.created ? pointer : { x: pointer.x, y: clampToPlot(pointer.y + this.grabOffset, viewport) };
@@ -424,6 +462,22 @@ export class TradingManager {
   /** End a press; `pos` is where it ended (none when the pointer left: a pressed button does nothing). */
   onPointerUp(pos?: Point): boolean {
     this.grabOffset = 0;
+    if (this.quantityGesture) {
+      const gesture = this.quantityGesture;
+      const action = this.armed;
+      this.quantityGesture = null;
+      this.armed = null;
+      if (this.config.enabled && !this.hidden && !this.locked && gesture.matches(this.orders.find(o => o.id === gesture.orderId))) {
+        const intent = gesture.finish(pos);
+        if (intent) this.eventCallback?.('orderQuantityDrag', intent);
+        else if (gesture.plainClick && action && pos) {
+          const over = buttonAt(this.buttons, pos);
+          if (over && sameLineAction(over.action, action)) this.runButton(action);
+        }
+      }
+      this.requestRender?.();
+      return true;
+    }
     if (this.armed) {
       const action = this.armed;
       this.armed = null;
@@ -470,7 +524,7 @@ export class TradingManager {
    */
   cancelPointer(): boolean {
     this.grabOffset = 0;
-    let had = false;
+    let had = this.cancelQuantityGesture();
     if (this.armed) {
       this.armed = null;
       had = true;
@@ -540,18 +594,20 @@ export class TradingManager {
     // being placed, then positions, then orders.
     const drag = this.dragHandler.getDragState();
     const positions = this.shownPositions();
-    const orders = this.shownOrders();
+    const gesture = this.quantityGesture;
+    const orders = gesture?.preview(this.shownOrders()) ?? this.shownOrders();
+    const orderConfig = gesture?.dragging ? { ...config, lineButtons: { ...config.lineButtons, cancel: false } } : config;
     // Locked, a position offers no stop or target to drag out.
     const positionConfig = this.locked ? { ...config, lineButtons: { ...config.lineButtons, addStops: false } } : config;
     this.positionRenderer.renderLines(ctx, positions, this.currentPrice, viewport, config, drag);
-    this.orderRenderer.renderLines(ctx, orders, viewport, config, drag);
+    this.orderRenderer.renderLines(ctx, orders, viewport, orderConfig, drag);
     this.bracket.renderLines(ctx, viewport, theme);
     this.orderDraft.renderLines(ctx, viewport, theme);
     const tags = [
       ...this.bracket.tags(viewport, theme),
       ...this.orderDraft.tags(viewport, theme, this.currentPrice),
       ...this.positionRenderer.tags(positions, this.currentPrice, viewport, positionConfig, drag),
-      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable ? { ...o, quantityEditable: false } : o) : orders, viewport, config, drag),
+      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable || o.quantitySplitDraggable ? { ...o, quantityEditable: false, quantitySplitDraggable: false } : o) : orders, viewport, orderConfig, drag, gesture && !gesture.dragging ? { orderId: gesture.orderId, quantity: gesture.quantity } : undefined),
     ];
     drawTags(ctx, tags, viewport, theme, this.buttons, this.tagBoxes, this.tagInset, this.drawnTags, config.tagSide);
   }
@@ -596,7 +652,7 @@ export class TradingManager {
     const config = tradingConfigFor(this.config, theme);
     return [
       ...this.positionRenderer.axisBadges(this.shownPositions(), viewport, config, this.dragHandler.getDragState()),
-      ...this.orderRenderer.axisBadges(this.shownOrders(), viewport, config, this.dragHandler.getDragState()),
+      ...this.orderRenderer.axisBadges(this.quantityGesture?.preview(this.shownOrders()) ?? this.shownOrders(), viewport, config, this.dragHandler.getDragState()),
       ...this.bracket.axisBadges(viewport, theme, this.config.pricePrecision),
       ...this.orderDraft.axisBadges(viewport, theme, this.config.pricePrecision),
     ];
@@ -612,6 +668,8 @@ export class TradingManager {
   }
 
   destroy(): void {
+    this.quantityGesture = null;
+    this.armed = null;
     this.contextMenu.destroy();
   }
 }

@@ -266,7 +266,7 @@ A tool of your own (`registerPlugin({ kind: 'drawing', plugin })`) is named by i
 Positions and orders get a tag at the right end of their lines (quantity, side, open profit;
 what a stop or a target would make) with × and ⇅ (`setTradingConfig({ lineButtons })`), and
 their prices on the axis; a press on an order's, a stop's or a target's tag drags its line.
-Opt in per working order with `quantityEditable: true` and listen for `orderQuantityClick` (payload: orderId, quantity, price) to open a host-owned editor. The chart does not change quantity or send this UI intent to an execution adapter.
+Opt in per working order with `quantityEditable: true` and listen for `orderQuantityClick` (payload: orderId, quantity, price) to open a host-owned editor. The chart does not change quantity or send this UI intent to an execution adapter. Separately opt an integer working order into `quantitySplitDraggable: true`; holding the quantity, typing optional digits and dragging emits `orderQuantityDrag` on a valid release (orderId, quantity, moveQuantity, previousPrice, newPrice). Escape cancels. The host validates and applies the intent; no broker operation or chart order-book mutation occurs during the gesture.
 
 ## Signals, trades and replay
 

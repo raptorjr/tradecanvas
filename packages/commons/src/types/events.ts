@@ -45,6 +45,7 @@ export type ChartEventType =
   | 'orderPlace'
   | 'orderModify'
   | 'orderQuantityClick'
+  | 'orderQuantityDrag'
   | 'orderCancel'
   | 'positionClose'
   | 'positionReverse'
@@ -182,6 +183,17 @@ export interface OrderQuantityClickPayload {
   orderId: string;
   quantity: number;
   price: number;
+}
+
+/** Host intent to move some or all of the original working quantity to a new price. No execution is performed by the chart. */
+export interface OrderQuantityDragPayload {
+  orderId: string;
+  /** Original displayed quantity, for stale-intent validation by the host. */
+  quantity: number;
+  /** Number of units selected during the gesture. */
+  moveQuantity: number;
+  previousPrice: number;
+  newPrice: number;
 }
 
 export interface OrderCancelPayload {
@@ -450,6 +462,7 @@ export interface ChartEventMap {
   bracketOrder: { order: TradingOrder; bracket: BracketPlacePayload };
   orderModify: OrderModifyPayload;
   orderQuantityClick: OrderQuantityClickPayload;
+  orderQuantityDrag: OrderQuantityDragPayload;
   orderCancel: OrderCancelPayload;
   positionClose: PositionClosePayload;
   positionModify: PositionModifyPayload;

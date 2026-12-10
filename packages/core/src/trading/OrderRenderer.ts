@@ -96,7 +96,7 @@ export class OrderRenderer {
    * Each order's tag: its quantity, its side and kind, and a × that cancels
    * it; a tag on its stop and its target saying what they would make.
    */
-  tags(orders: TradingOrder[], viewport: ViewportState, config: TradingConfig, dragState: DragState | null): TradingTag[] {
+  tags(orders: TradingOrder[], viewport: ViewportState, config: TradingConfig, dragState: DragState | null, selection?: { orderId: string; quantity: number }): TradingTag[] {
     const colors = colorsOf(config);
     const tags: TradingTag[] = [];
     for (const order of orders) {
@@ -104,7 +104,13 @@ export class OrderRenderer {
       const y = priceToY(price, viewport);
       if (inPlot(y, viewport)) {
         const cells: TagCell[] = [
-          { kind: 'stamp', text: String(order.quantity), ...(order.quantityEditable === true && order.draggable !== false && !isDragged(order, dragState) ? { action: { type: 'editOrderQuantity' as const, orderId: order.id, quantity: order.quantity, price: order.price } } : {}) },
+          {
+            kind: 'stamp',
+            text: selection?.orderId === order.id ? `${selection.quantity}/${order.quantity}` : String(order.quantity),
+            ...((order.quantityEditable === true || (order.quantitySplitDraggable === true && Number.isSafeInteger(order.quantity) && order.quantity > 0)) && order.draggable !== false && !isDragged(order, dragState)
+              ? { action: { type: 'editOrderQuantity' as const, orderId: order.id, quantity: order.quantity, price: order.price } }
+              : {}),
+          },
           { kind: 'text', text: orderKindText(order) },
         ];
         const detail = config.orderDetailLabel?.(order, price);
