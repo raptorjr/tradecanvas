@@ -104,7 +104,7 @@ export class OrderRenderer {
       const y = priceToY(price, viewport);
       if (inPlot(y, viewport)) {
         const cells: TagCell[] = [
-          { kind: 'stamp', text: String(order.quantity) },
+          { kind: 'stamp', text: String(order.quantity), ...(order.quantityEditable === true && order.draggable !== false && !isDragged(order, dragState) ? { action: { type: 'editOrderQuantity' as const, orderId: order.id, quantity: order.quantity, price: order.price } } : {}) },
           { kind: 'text', text: orderKindText(order) },
         ];
         const detail = config.orderDetailLabel?.(order, price);

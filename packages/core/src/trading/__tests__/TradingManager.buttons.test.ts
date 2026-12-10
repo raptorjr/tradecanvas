@@ -360,3 +360,46 @@ describe('TradingManager: positions and orders hidden or locked', () => {
     expect(buttonsNow()).not.toContain('addStop');
   });
 });
+
+describe('TradingManager: host-owned working order quantity editor', () => {
+  const order = { id: 'o1', side: 'buy' as const, type: 'limit' as const, price: 30, quantity: 12, quantityEditable: true };
+  const buttons = () => (manager as unknown as { buttons: { x: number; y: number; size: number; width?: number; action: { type: string } }[] }).buttons;
+  const hasQuantity = () => buttons().some(b => b.action.type === 'editOrderQuantity');
+  const render = () => manager.render(recordingCtx().ctx, unitViewport, theme);
+  const prepare = () => { manager.setPositions([]); manager.setOrders([order]); render(); };
+  const centre = () => {
+    const b = buttons().find(b => b.action.type === 'editOrderQuantity')!;
+    return { x: b.x + (b.width ?? b.size) / 2, y: b.y + b.size / 2 };
+  };
+  it('is opt-in, emits only an editor intent on release, never mutates the order, and preserves cancel', () => {
+    expect(hasQuantity()).toBe(false);
+    prepare(); const at = centre();
+    expect(manager.isOverButton(at)).toBe(true);
+    expect(manager.onPointerDown(at, unitViewport)).toBe(true);
+    expect(events).toEqual([]);
+    expect(manager.onPointerUp(at)).toBe(true);
+    expect(events).toEqual([{ event: 'orderQuantityClick', data: { orderId: 'o1', quantity: 12, price: 30 } }]);
+    expect(manager.getOrders()).toEqual([order]);
+    click(buttonCentre('cancelOrder'));
+    expect(events[1]).toEqual({ event: 'orderCancel', data: { orderId: 'o1' } });
+  });
+  it('leaves normal price-line dragging intact', () => {
+    prepare();
+    expect(manager.onPointerDown({ x: 400, y: 70 }, unitViewport)).toBe(true);
+    manager.onPointerMove({ x: 400, y: 60 }, unitViewport);
+    manager.onPointerUp({ x: 400, y: 60 });
+    expect(events).toEqual([{ event: 'orderModify', data: { orderId: 'o1', newPrice: expect.closeTo(40), previousPrice: 30 } }]);
+  });
+  it('suppresses quantity clicks while locked, hidden, non-draggable, changed or cancelled mid-press', () => {
+    prepare(); let at = centre();
+    manager.onPointerDown(at, unitViewport); manager.setLocked(true); manager.onPointerUp(at);
+    render(); expect(hasQuantity()).toBe(false);
+    manager.setLocked(false); prepare(); at = centre();
+    manager.onPointerDown(at, unitViewport); manager.setOrders([{ ...order, quantity: 13 }]); manager.onPointerUp(at);
+    prepare(); at = centre(); manager.onPointerDown(at, unitViewport); manager.cancelPointer(); manager.onPointerUp(at);
+    manager.onPointerDown(at, unitViewport); manager.onPointerUp({ x: at.x, y: at.y - 40 });
+    manager.setOrders([{ ...order, draggable: false }]); render(); expect(hasQuantity()).toBe(false);
+    prepare(); at = centre(); manager.onPointerDown(at, unitViewport); manager.setHidden(true); manager.onPointerUp(at); render();
+    expect(hasQuantity()).toBe(false); expect(events).toEqual([]);
+  });
+});

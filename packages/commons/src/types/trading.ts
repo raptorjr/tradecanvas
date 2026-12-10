@@ -15,6 +15,8 @@ export interface TradingOrder {
   quantity: number;
   label?: OrderLabel;
   draggable?: boolean;
+  /** Opt in to a host-handled quantity-tag click; no execution is performed by the chart. */
+  quantityEditable?: boolean;
   /** Stop-loss and take-profit the position gets when the order fills. */
   stopLoss?: number;
   takeProfit?: number;

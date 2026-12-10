@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Opt-in working-order quantity-tag click intent for host-owned editors; preserves price dragging and execution adapter boundaries.
+
 - A folded indicator pane no longer reserves width for value-axis tags it does not display.
 
 - Indicator legend and Data Window readouts for price overlays and price-distance studies such as ATR follow the market's price precision, independent of their pane placement. Dimensionless studies and volume retain their own formatting.
