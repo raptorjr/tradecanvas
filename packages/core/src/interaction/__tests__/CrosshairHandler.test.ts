@@ -51,6 +51,38 @@ describe('CrosshairHandler mirrored crosshair', () => {
     expect(callback).not.toHaveBeenCalled();
   });
 
+  it('mirrors the same price at its own viewport height without echoing a pointer event', async () => {
+    const handler = new CrosshairHandler();
+    const callback = vi.fn();
+    handler.setCallback(callback); handler.setData(bars); handler.setSyncedSlot(12, 105);
+    const first = recorder(), second = recorder();
+    handler.render(first.ctx, viewport, theme);
+    handler.render(second.ctx, { ...viewport, priceRange: { min: 100, max: 120 } }, theme);
+    expect(first.lines).toHaveLength(2);
+    expect(first.lines[1][1]).toBeCloseTo(75, 0);
+    expect(second.lines[1][1]).toBeCloseTo(225, 0);
+    const labels = recorder(); handler.renderAxisLabels(labels.ctx, viewport, theme, bars);
+    expect(labels.texts).toHaveLength(2);
+    const outside = recorder(); handler.render(outside.ctx, { ...viewport, priceRange: { min: 110, max: 120 } }, theme);
+    expect(outside.lines).toHaveLength(1);
+    handler.setSyncedSlot(12); expect(handler.getSyncedPrice()).toBeNull();
+    await Promise.resolve(); expect(callback).not.toHaveBeenCalled();
+  });
+
+  it('reports vertical movement on the same bar only when price tracking is enabled', async () => {
+    const handler = new CrosshairHandler(), callback = vi.fn();
+    handler.setData(bars); handler.setCallback(callback); handler.setTrackPrice(true);
+    handler.onPointerMove({ x: 124, y: 150 }); handler.render(recorder().ctx, viewport, theme);
+    await Promise.resolve();
+    handler.onPointerMove({ x: 124, y: 170 }); handler.render(recorder().ctx, viewport, theme);
+    await Promise.resolve();
+    expect(callback).toHaveBeenCalledTimes(2);
+    expect(callback).toHaveBeenLastCalledWith(12, { x: 124, y: 170 });
+    handler.setTrackPrice(false);
+    handler.onPointerMove({ x: 124, y: 190 }); handler.render(recorder().ctx, viewport, theme);
+    await Promise.resolve(); expect(callback).toHaveBeenCalledTimes(2);
+  });
+
   it('labels the mirrored bar on the time axis but not the price axis', () => {
     const handler = new CrosshairHandler();
     handler.setData(bars);

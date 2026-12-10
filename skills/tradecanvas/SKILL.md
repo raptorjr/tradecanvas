@@ -444,3 +444,6 @@ own CSS through `--tcw-*` variables and `[data-tcw-part~="name"]` (stable throug
 - Docs site: https://tradecanvas.dev/ · API: https://tradecanvas.dev/docs/api
 
 For host-managed data, `widget.setHostStatus({ connection: { state: 'connected', message: 'Live' }, market: { state: 'open', text: 'Market open' } })` updates native status indicators. Pass `null` for adapter-derived status. The host owns accuracy and freshness of these labels.
+
+
+Grid hosts can use `grid.setCrosshairSyncMode('off' | 'time' | 'both')` (choose one literal). `both` mirrors absolute prices only for identical symbols; the host may persist the preference. `Chart.setCrosshairTime(time, price)` mirrors without emitting pointer events.

@@ -148,6 +148,7 @@ export class ChartWidgetGrid {
   private cells: Cell[] = [];
   private layout: GridLayout;
   private sync: WidgetGridSync;
+  private crosshairPriceSync = false;
   private active = 0;
   /** The chart under the pointer: scrolling there moves the others. */
   private hovered: Cell | null = null;
@@ -385,10 +386,21 @@ export class ChartWidgetGrid {
     return resolveWidgetUI(this.uiTheme ?? this.options.widget?.ui);
   }
 
+  /** Crosshair mode for host controls; prices are mirrored only for identical symbols. */
+  setCrosshairSyncMode(mode: 'off' | 'time' | 'both'): void {
+    const next = mode === 'both';
+    if (next !== this.crosshairPriceSync) {
+      this.crosshairPriceSync = next;
+      for (const c of this.cells) c.widget.getChart().setCrosshairTime(null);
+    }
+    this.setSync({ crosshair: mode !== 'off' });
+  }
+
   setSync(patch: Partial<WidgetGridSync>): void {
     const before = this.sync;
     this.sync = { ...this.sync, ...patch };
     if (before.crosshair && !this.sync.crosshair) for (const c of this.cells) c.widget.getChart().setCrosshairTime(null);
+    for (const c of this.cells) c.widget.getChart().setCrosshairPriceTracking(this.sync.crosshair && this.crosshairPriceSync);
     // Switched on: line the others up with the active chart now.
     const source = this.cells[this.active];
     if (source && !this.relaying) {
@@ -463,6 +475,7 @@ export class ChartWidgetGrid {
       this.parked.clear();
       this.setLayout(content.layout);
       this.sync = { ...content.sync };
+      for (const c of this.cells) { c.widget.getChart().setCrosshairTime(null); c.widget.getChart().setCrosshairPriceTracking(this.sync.crosshair && this.crosshairPriceSync); }
       this.renderBar();
       const count = this.cells.length;
       content.cells.slice(count).forEach((cell, i) => this.parked.set(count + i, cell));
@@ -562,6 +575,7 @@ export class ChartWidgetGrid {
         own.onSymbolChange?.(symbol);
         shared.onSymbolChange?.(symbol);
         if (cell.widget) this.options.onChartSymbolChange?.(cell.widget, symbol);
+        for (const c of this.cells) c.widget.getChart().setCrosshairTime(null);
         if (this.sync.symbol) this.relay(cell, (w) => void w.setSymbol(symbol));
         this.renderTabs();
         this.session?.changed();
@@ -612,10 +626,16 @@ export class ChartWidgetGrid {
   private wireCell(cell: Cell): void {
     const chart = cell.widget.getChart();
     const others = () => this.cells.filter((c) => c !== cell);
+    chart.setCrosshairPriceTracking(this.sync.crosshair && this.crosshairPriceSync);
     chart.on('crosshairMove', (e) => {
-      const time = (e.payload as { bar?: { time: number } }).bar?.time;
+      const payload = e.payload as { time?: number; bar?: { time: number }; price?: number };
+      const time = payload.time ?? payload.bar?.time;
       if (!this.sync.crosshair || time === undefined) return;
-      for (const other of others()) other.widget.getChart().setCrosshairTime(time);
+      for (const other of others()) {
+        if (this.crosshairPriceSync && cell.widget.getSymbol() === other.widget.getSymbol() && Number.isFinite(payload.price)) {
+          other.widget.getChart().setCrosshairTime(time, payload.price);
+        } else other.widget.getChart().setCrosshairTime(time);
+      }
     });
     chart.on('crosshairLeave', () => {
       if (!this.sync.crosshair) return;

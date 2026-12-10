@@ -120,6 +120,8 @@ export interface ChartEvent<T = unknown> {
 
 export interface CrosshairMovePayload {
   point: Point;
+  /** Absolute price under the pointer in the main price pane, when available. */
+  price?: number;
   bar?: OHLCBar;
   barIndex?: number;
   /**

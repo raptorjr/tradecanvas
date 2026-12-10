@@ -722,7 +722,7 @@ export class Chart {
         }
 
         // Emit for external consumers
-        this.eventBus.emit('crosshairMove', { point, bar, barIndex, ...(time !== undefined ? { time } : {}), ...(prevClose !== undefined ? { prevClose } : {}) });
+        this.eventBus.emit('crosshairMove', { point, bar, barIndex, ...(inPlot && this.crosshairHandler.getCursor() !== 'arrow' ? { price: yToPrice(point.y, vs) } : {}), ...(time !== undefined ? { time } : {}), ...(prevClose !== undefined ? { prevClose } : {}) });
       } else {
         this.crosshairTooltip.hide();
         this.chartLegend.setHoverBar(null);
@@ -4465,12 +4465,17 @@ export class Chart {
    * The legend reads that bar, and `crosshairSync` says which one; no
    * `crosshairMove` fires, so linked charts don't echo each other.
    */
-  setCrosshairTime(time: number | null): void {
+  setCrosshairPriceTracking(on: boolean): void { this.crosshairHandler.setTrackPrice(on); }
+
+  /** Mirror time and optionally absolute price, without emitting pointer events. */
+  setCrosshairTime(time: number | null, price: number | null = null): void {
     const data = this.getDisplayData();
     const slot = time === null || data.length === 0 ? null : Math.floor(timestampToBarIndex(time, data));
-    if (slot === this.crosshairHandler.getSyncedSlot()) return;
-    this.crosshairHandler.setSyncedSlot(slot);
-    this.showSyncedBar(slot);
+    const sameSlot = slot === this.crosshairHandler.getSyncedSlot();
+    const nextPrice = slot !== null && price !== null && Number.isFinite(price) ? price : null;
+    if (sameSlot && nextPrice === this.crosshairHandler.getSyncedPrice()) return;
+    this.crosshairHandler.setSyncedSlot(slot, nextPrice);
+    if (!sameSlot) this.showSyncedBar(slot);
     this.engine.requestRender(LayerType.Hover);
   }
 

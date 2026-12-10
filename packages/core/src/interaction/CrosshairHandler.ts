@@ -80,6 +80,9 @@ export class CrosshairHandler {
 
   // Deferred callback state — avoid calling during render
   private syncedSlot: number | null = null;
+  private syncedPrice: number | null = null;
+  private trackPrice = false;
+  private lastReportedPrice: number | null = null;
   private pendingBarIndex: number | null = null;
   private pendingPoint: Point | null = null;
   private callbackScheduled = false;
@@ -154,9 +157,15 @@ export class CrosshairHandler {
    * slot `slot` (null clears it). Never fires the callback, so a mirrored
    * crosshair is not echoed back. The pointer's own crosshair wins.
    */
-  setSyncedSlot(slot: number | null): void {
+  setSyncedSlot(slot: number | null, price: number | null = null): void {
     this.syncedSlot = slot !== null && Number.isFinite(slot) ? slot : null;
+    this.syncedPrice = this.syncedSlot !== null && price !== null && Number.isFinite(price) ? price : null;
   }
+
+  getSyncedPrice(): number | null { return this.syncedPrice; }
+
+  /** Report vertical movement within a bar only when a linked grid needs it. */
+  setTrackPrice(on: boolean): void { this.trackPrice = on; this.lastReportedPrice = null; }
 
   getSyncedSlot(): number | null {
     return this.syncedSlot;
@@ -198,6 +207,7 @@ export class CrosshairHandler {
     this.pendingBarIndex = null;
     this.pendingPoint = null;
     this.lastCallbackBarIndex = -1;
+    this.lastReportedPrice = null;
     this.flushCallback(null, null);
   }
 
@@ -232,8 +242,11 @@ export class CrosshairHandler {
       x = barIndexToX(slot, viewport);
     }
 
-    // Defer callback — only fire if bar changed, and fire AFTER render via microtask
-    if (barIndex !== this.lastCallbackBarIndex) {
+    // Price-linked grids also need movement within the same bar, but the
+    // default time-only path still reports once per bar.
+    const reportedPrice = this.trackPrice && inPlot && lines ? yToPrice(y, viewport) : null;
+    if (barIndex !== this.lastCallbackBarIndex || (this.trackPrice && reportedPrice !== this.lastReportedPrice)) {
+      this.lastReportedPrice = reportedPrice;
       this.pendingBarIndex = barIndex;
       this.pendingPoint = { x, y };
       this.lastCallbackBarIndex = barIndex;
@@ -287,7 +300,11 @@ export class CrosshairHandler {
   ): void {
     if (this.mode === 'hidden') return;
     if (!this.position) {
-      if (this.syncedSlot !== null) this.renderSyncedTimeLabel(ctx, viewport, theme, data, this.syncedSlot, timeAxisY, timeColumns);
+      if (this.syncedSlot !== null && this.cursor !== 'arrow') {
+        this.renderSyncedTimeLabel(ctx, viewport, theme, data, this.syncedSlot, timeAxisY, timeColumns);
+        const y = this.syncedPriceY(viewport);
+        if (y !== null) this.drawPricePill(ctx, viewport, theme, y, priceRows);
+      }
       return;
     }
     const { chartRect } = viewport;
@@ -300,25 +317,7 @@ export class CrosshairHandler {
       x = barIndexToX(slot, viewport);
     }
 
-    const font = `600 ${theme.font.sizeSmall}px ${theme.font.family}`;
-
-    // ── Price pill (right axis) ──
-    const price = yToPrice(y, viewport);
-    const precision = this.pricePrecision ?? autoPricePrecision(viewport.priceRange.min, viewport.priceRange.max);
-    const priceText = priceScaleText(price, viewport, precision, this.locale);
-    const priceAxisX = chartRect.x + chartRect.width;
-    clearCoveredRows(ctx, priceRows, y, priceAxisX, viewport.priceAxisWidth ?? PRICE_AXIS_WIDTH, theme, this.spanTints);
-    drawAxisPill(ctx, {
-      text: priceText,
-      anchorX: priceAxisX,
-      anchorY: y,
-      orientation: 'right',
-      axisWidth: viewport.priceAxisWidth ?? PRICE_AXIS_WIDTH,
-      bg: crosshairLooks(theme).labelBackground,
-      fg: crosshairLooks(theme).labelText,
-      theme,
-      font,
-    });
+    this.drawPricePill(ctx, viewport, theme, y, priceRows);
 
     // ── Time pill (bottom axis) ──
     this.drawTimePill(ctx, viewport, theme, data, slot, x, timeAxisY, timeColumns);
@@ -405,7 +404,38 @@ export class CrosshairHandler {
     ctx.restore();
   }
 
-  /** The mirrored crosshair: only the time is shared, so only the vertical line. */
+  private drawPricePill(ctx: CanvasRenderingContext2D, viewport: ViewportState, theme: Theme, y: number, priceRows: readonly number[]): void {
+    const { chartRect } = viewport;
+    const font = `600 ${theme.font.sizeSmall}px ${theme.font.family}`;
+
+    // ── Price pill (right axis) ──
+    const price = !this.position && this.syncedPrice !== null ? this.syncedPrice : yToPrice(y, viewport);
+    const precision = this.pricePrecision ?? autoPricePrecision(viewport.priceRange.min, viewport.priceRange.max);
+    const priceText = priceScaleText(price, viewport, precision, this.locale);
+    const priceAxisX = chartRect.x + chartRect.width;
+    clearCoveredRows(ctx, priceRows, y, priceAxisX, viewport.priceAxisWidth ?? PRICE_AXIS_WIDTH, theme, this.spanTints);
+    drawAxisPill(ctx, {
+      text: priceText,
+      anchorX: priceAxisX,
+      anchorY: y,
+      orientation: 'right',
+      axisWidth: viewport.priceAxisWidth ?? PRICE_AXIS_WIDTH,
+      bg: crosshairLooks(theme).labelBackground,
+      fg: crosshairLooks(theme).labelText,
+      theme,
+      font,
+    });
+
+  }
+
+  private syncedPriceY(viewport: ViewportState): number | null {
+    if (this.syncedPrice === null) return null;
+    const y = priceToY(this.syncedPrice, viewport);
+    const { chartRect } = viewport;
+    return Number.isFinite(y) && y >= chartRect.y && y <= chartRect.y + chartRect.height ? y : null;
+  }
+
+  /** The mirrored crosshair shares time and optionally an absolute price. */
   private renderSynced(ctx: CanvasRenderingContext2D, viewport: ViewportState, theme: Theme, slot: number): void {
     const x = barIndexToX(slot, viewport);
     const { chartRect } = viewport;
@@ -413,6 +443,14 @@ export class CrosshairHandler {
     const looks = crosshairLooks(theme);
     if (this.magnetMode && slot >= 0 && slot < this.series().length) drawBarTint(ctx, x, viewport, looks.vertical.color);
     drawVerticalLine(ctx, x, chartRect, looks.vertical);
+    const y = this.syncedPriceY(viewport), h = looks.horizontal;
+    if (y !== null && h.visible) {
+      const row = crispY(ctx, y, h.width);
+      ctx.setLineDash(lineDash(h.style, CROSSHAIR_DASH, h.width));
+      ctx.strokeStyle = h.color; ctx.lineWidth = row.width;
+      ctx.beginPath(); ctx.moveTo(chartRect.x, row.y); ctx.lineTo(chartRect.x + chartRect.width, row.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
 
   private renderSyncedTimeLabel(

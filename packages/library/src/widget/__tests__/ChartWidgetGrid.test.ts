@@ -20,6 +20,8 @@ class FakeChart {
   getDrawingToolDefaults(): Record<string, never> { return {}; }
   setDrawingToolStyle(type: string, style: Partial<DrawingStyle>): void { this.toolStyles.set(type, { ...style }); }
   crosshair: (number | null)[] = [];
+  crosshairPrices: (number | null)[] = [];
+  trackPrice = false;
   ranges: [number, number][] = [];
   data = [{ time: 100 }, { time: 200 }, { time: 300 }];
   private listeners = new Map<string, ((e: { payload: unknown }) => void)[]>();
@@ -38,7 +40,8 @@ class FakeChart {
   emit(event: string, payload: unknown = {}): void {
     for (const cb of this.listeners.get(event) ?? []) cb({ payload });
   }
-  setCrosshairTime(time: number | null): void { this.crosshair.push(time); }
+  setCrosshairTime(time: number | null, price: number | null = null): void { this.crosshair.push(time); this.crosshairPrices.push(price); }
+  setCrosshairPriceTracking(on: boolean): void { this.trackPrice = on; }
   setVisibleRange(from: number, to: number): void { this.ranges.push([from, to]); }
   tool: string | null = null;
   magnet = 'off';
@@ -403,6 +406,30 @@ describe('ChartWidgetGrid', () => {
     syncButton('Crosshair').click();
     a.emit('crosshairMove', { bar: { time: 300 } });
     expect(b.crosshair).toEqual([200, null, null]); // cleared when switched off, then left alone
+  });
+
+  it('mirrors price on matching symbols only and preserves the time-only and off modes', async () => {
+    make();
+    await grid.getWidget(1)!.setSymbol(grid.getWidget(0)!.getSymbol());
+    const [a, b] = charts();
+    grid.setCrosshairSyncMode('both');
+    expect(a.trackPrice).toBe(true);
+    a.emit('crosshairMove', { bar: { time: 200 }, price: 105 });
+    a.emit('crosshairMove', { bar: { time: 200 }, price: 106 });
+    expect(b.crosshairPrices.slice(-2)).toEqual([105, 106]);
+    await grid.getWidget(1)!.setSymbol('DIFFERENT');
+    a.emit('crosshairMove', { bar: { time: 200 }, price: 107 });
+    expect(b.crosshairPrices.at(-1)).toBeNull();
+    expect(b.crosshair.at(-1)).toBe(200);
+    grid.setCrosshairSyncMode('time');
+    expect(a.trackPrice).toBe(false);
+    a.emit('crosshairMove', { bar: { time: 300 }, price: 108 });
+    expect(b.crosshairPrices.at(-1)).toBeNull();
+    grid.setCrosshairSyncMode('off');
+    expect(b.crosshair.at(-1)).toBeNull();
+    const count = b.crosshair.length;
+    a.emit('crosshairMove', { bar: { time: 300 }, price: 109 });
+    expect(b.crosshair).toHaveLength(count);
   });
 
   it('moves the others to the times the chart in use shows', () => {
