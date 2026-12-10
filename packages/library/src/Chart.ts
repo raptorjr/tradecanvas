@@ -4460,14 +4460,16 @@ export class Chart {
   }
 
   /**
-   * Show a time-only crosshair — a vertical line and time label on the bar
-   * that contains `time` — as when mirroring another chart; null clears it.
-   * The legend reads that bar, and `crosshairSync` says which one; no
-   * `crosshairMove` fires, so linked charts don't echo each other.
+   * Enable continuous same-bar price updates for a linked crosshair.
+   * The default reports only changes of the hovered bar.
    */
   setCrosshairPriceTracking(on: boolean): void { this.crosshairHandler.setTrackPrice(on); }
 
-  /** Mirror time and optionally absolute price, without emitting pointer events. */
+  /**
+   * Mirror another chart's time and optionally absolute price; null clears it.
+   * The legend reads the mirrored bar. No `crosshairMove` fires, so linked
+   * charts do not echo each other.
+   */
   setCrosshairTime(time: number | null, price: number | null = null): void {
     const data = this.getDisplayData();
     const slot = time === null || data.length === 0 ? null : Math.floor(timestampToBarIndex(time, data));

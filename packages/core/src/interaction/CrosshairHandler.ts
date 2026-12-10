@@ -165,7 +165,11 @@ export class CrosshairHandler {
   getSyncedPrice(): number | null { return this.syncedPrice; }
 
   /** Report vertical movement within a bar only when a linked grid needs it. */
-  setTrackPrice(on: boolean): void { this.trackPrice = on; this.lastReportedPrice = null; }
+  setTrackPrice(on: boolean): void {
+    if (this.trackPrice === on) return;
+    this.trackPrice = on;
+    this.lastReportedPrice = null;
+  }
 
   getSyncedSlot(): number | null {
     return this.syncedSlot;
@@ -300,10 +304,11 @@ export class CrosshairHandler {
   ): void {
     if (this.mode === 'hidden') return;
     if (!this.position) {
-      if (this.syncedSlot !== null && this.cursor !== 'arrow') {
+      if (this.syncedSlot !== null) {
         this.renderSyncedTimeLabel(ctx, viewport, theme, data, this.syncedSlot, timeAxisY, timeColumns);
+        const x = barIndexToX(this.syncedSlot, viewport), { chartRect } = viewport;
         const y = this.syncedPriceY(viewport);
-        if (y !== null) this.drawPricePill(ctx, viewport, theme, y, priceRows);
+        if (this.cursor !== 'arrow' && y !== null && x >= chartRect.x && x <= chartRect.x + chartRect.width) this.drawPricePill(ctx, viewport, theme, y, priceRows);
       }
       return;
     }
@@ -425,7 +430,6 @@ export class CrosshairHandler {
       theme,
       font,
     });
-
   }
 
   private syncedPriceY(viewport: ViewportState): number | null {

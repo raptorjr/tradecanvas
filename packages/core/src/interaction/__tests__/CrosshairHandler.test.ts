@@ -59,8 +59,8 @@ describe('CrosshairHandler mirrored crosshair', () => {
     handler.render(first.ctx, viewport, theme);
     handler.render(second.ctx, { ...viewport, priceRange: { min: 100, max: 120 } }, theme);
     expect(first.lines).toHaveLength(2);
-    expect(first.lines[1][1]).toBeCloseTo(75, 0);
-    expect(second.lines[1][1]).toBeCloseTo(225, 0);
+    expect(first.lines[1][1]).toBe(75.5);
+    expect(second.lines[1][1]).toBe(225.5);
     const labels = recorder(); handler.renderAxisLabels(labels.ctx, viewport, theme, bars);
     expect(labels.texts).toHaveLength(2);
     const outside = recorder(); handler.render(outside.ctx, { ...viewport, priceRange: { min: 110, max: 120 } }, theme);

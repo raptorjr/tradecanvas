@@ -389,6 +389,7 @@ export class ChartWidgetGrid {
   /** Crosshair mode for host controls; prices are mirrored only for identical symbols. */
   setCrosshairSyncMode(mode: 'off' | 'time' | 'both'): void {
     const next = mode === 'both';
+    if (next === this.crosshairPriceSync && this.sync.crosshair === (mode !== 'off')) return;
     if (next !== this.crosshairPriceSync) {
       this.crosshairPriceSync = next;
       for (const c of this.cells) c.widget.getChart().setCrosshairTime(null);
