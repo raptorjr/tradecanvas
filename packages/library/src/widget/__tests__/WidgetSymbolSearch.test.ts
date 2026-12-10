@@ -22,6 +22,7 @@ const chips = () => [...host.querySelectorAll<HTMLButtonElement>('.tcw-ss-type')
 
 beforeEach(() => {
   vi.useFakeTimers();
+  localStorage.removeItem('tcw:symbol-favorites');
   host = document.createElement('div');
   opener = document.createElement('button');
   document.body.append(host, opener);
@@ -747,7 +748,7 @@ describe('WidgetSymbolSearch symbols given with their info', () => {
   it('lays every row out in the same cells, empty where nothing was said', () => {
     search.open({ symbols: [{ symbol: 'VNM', description: 'Vinamilk', exchange: 'HOSE', type: 'stock' }, 'FPT'], current: '' });
     for (const row of rows()) {
-      expect([...row.children].map((c) => c.className)).toEqual(['tcw-ss-badge', 'tcw-ss-symbol', 'tcw-ss-desc-cell', 'tcw-ss-kind', 'tcw-ss-exchange']);
+      expect([...row.children].map((c) => c.className)).toEqual(['tcw-ss-leading', 'tcw-ss-symbol', 'tcw-ss-desc-cell', 'tcw-ss-kind', 'tcw-ss-exchange']);
       expect(row.querySelector('.tcw-ss-badge')?.getAttribute('aria-hidden')).toBe('true');
     }
   });
@@ -794,7 +795,7 @@ describe('WidgetSymbolSearch symbols given with their info', () => {
     const badge = rows()[0].querySelector<HTMLElement>('.tcw-ss-badge')!;
     expect(badge.tagName).toBe('SPAN');
     expect(badge.textContent).toBe('A');
-    expect(rows()[0].firstElementChild).toBe(badge);
+    expect(rows()[0].querySelector('.tcw-ss-leading')?.lastElementChild).toBe(badge);
   });
 });
 
@@ -1082,5 +1083,109 @@ describe('WidgetSymbolSearch quotes', () => {
     // Its exchange, a word the feed told of, stays; its price of then does not.
     expect(cells('tcw-ss-exchange')).toEqual(['Binance']);
     expect(host.querySelector('.tcw-ss-last')).toBeNull();
+  });
+});
+
+describe('static symbol favourites', () => {
+  const star = (symbol: string) => rows().find((row) => row.dataset.symbol === symbol)!.querySelector<HTMLButtonElement>('.tcw-ss-star')!;
+
+  it('stars without selecting, sorts favourites, and returns unstarred symbols to their catalogue position', () => {
+    search.open({ symbols: ['ESZ6', 'GCG7', 'MGCG7', 'MNQZ6'], current: 'ESZ6' });
+    expect(star('MNQZ6').getAttribute('aria-pressed')).toBe('false');
+    star('MNQZ6').click();
+    star('MGCG7').click();
+    expect(rowText()).toEqual(['MGCG7', 'MNQZ6', 'ESZ6', 'GCG7']);
+    expect(rows().filter(row => row.classList.contains('tcw-ss-favorites-end')).map(row => row.dataset.symbol)).toEqual(['ESZ6']);
+    type('MGCG7');
+    expect(rows().some(row => row.classList.contains('tcw-ss-favorites-end'))).toBe(false);
+    type('');
+    expect(star('MGCG7').getAttribute('aria-pressed')).toBe('true');
+    expect(picked).toEqual([]);
+    expect(search.isOpen()).toBe(true);
+    star('MGCG7').click();
+    expect(rowText()).toEqual(['MNQZ6', 'ESZ6', 'GCG7', 'MGCG7']);
+    expect(star('MGCG7').getAttribute('aria-pressed')).toBe('false');
+    star('MNQZ6').click();
+    expect(rowText()).toEqual(['ESZ6', 'GCG7', 'MGCG7', 'MNQZ6']);
+    expect(rows().some(row => row.classList.contains('tcw-ss-favorites-end'))).toBe(false);
+  });
+
+  it('remembers favourites in another pane and only lists matching available symbols', () => {
+    search.open({ symbols: ['ESZ6', 'MGCG7', 'MNQZ6'], current: '' });
+    star('MNQZ6').click();
+    star('MGCG7').click();
+    search.close();
+    const other = new WidgetSymbolSearch({ onPick: (s) => picked.push(s), onClose: () => {} }, () => host);
+    try {
+      other.open({ symbols: ['ESZ6', 'MGCG7', 'MNQZ6'], current: '' });
+      expect(rowText()).toEqual(['MGCG7', 'MNQZ6', 'ESZ6']);
+      type('MNQ');
+      expect(rowText()).toEqual(['MNQZ6']);
+      expect(star('MNQZ6').getAttribute('aria-pressed')).toBe('true');
+      other.close();
+      other.open({ symbols: ['ESZ6', 'MGCG7'], current: '' });
+      expect(rowText()).toEqual(['MGCG7', 'ESZ6']);
+    } finally {
+      other.destroy();
+    }
+  });
+
+  it('keeps remote search and compare behaviour unchanged', () => {
+    search.open({ symbols: ['ESZ6'], current: '', search: async () => results });
+    expect(host.querySelector('.tcw-ss-star')).toBeNull();
+    search.close();
+    search.openCompare({ symbols: ['ESZ6'], current: '', ways: [{ id: 'percent', label: 'Percent' }], way: 'percent', compared: [], onAdd: () => {}, onRemove: () => {} });
+    expect(host.querySelector('.tcw-ss-star')).toBeNull();
+  });
+});
+
+describe('host-owned symbol favourites', () => {
+  it('loads shared identities, follows contract changes and saves one preference without selecting a chart', async () => {
+    let keys = ['MGC'];
+    const hostPrefs = {
+      key: (symbol: string) => symbol.replace(/[FGHJKMNQUVXZ]\d+$/, ''),
+      load: async () => keys,
+      set: async (key: string, favorite: boolean) => {
+        keys = favorite ? [...keys, key] : keys.filter((k) => k !== key);
+        return keys;
+      },
+    };
+    search.open({ symbols: ['ESZ6', 'MGCG7', 'MNQZ6'], current: '', favoriteHost: hostPrefs });
+    expect(rows()[0].querySelector<HTMLButtonElement>('.tcw-ss-star')!.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['MGCG7', 'ESZ6', 'MNQZ6']);
+    rows()[2].querySelector<HTMLButtonElement>('.tcw-ss-star')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['MGCG7', 'MNQZ6', 'ESZ6']);
+    expect(keys).toEqual(['MGC', 'MNQ']);
+    expect(picked).toEqual([]);
+    search.close();
+    search.open({ symbols: ['ESH7', 'MGCJ7', 'MNQH7'], current: '', favoriteHost: hostPrefs });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['MGCJ7', 'MNQH7', 'ESH7']);
+    rows()[0].querySelector<HTMLButtonElement>('.tcw-ss-star')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['MNQH7', 'ESH7', 'MGCJ7']);
+    expect(keys).toEqual(['MNQ']);
+    expect(localStorage.getItem('tcw:symbol-favorites')).toBeNull();
+  });
+
+  it('does not overwrite shared preferences on load failure or display an unconfirmed save', async () => {
+    const onError = vi.fn();
+    const set = vi.fn(async () => { throw Error('offline'); });
+    const prefs = { key: (s: string) => s, load: async () => { throw Error('offline'); }, set, onError };
+    search.open({ symbols: ['A', 'B'], current: '', favoriteHost: prefs });
+    await vi.advanceTimersByTimeAsync(0);
+    rows()[1].querySelector<HTMLButtonElement>('.tcw-ss-star')!.click();
+    expect(set).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    search.close();
+    search.open({ symbols: ['A', 'B'], current: '', favoriteHost: { ...prefs, load: async () => [] } });
+    await vi.advanceTimersByTimeAsync(0);
+    rows()[1].querySelector<HTMLButtonElement>('.tcw-ss-star')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rowText()).toEqual(['A', 'B']);
+    expect(rows()[1].querySelector('.tcw-ss-star')?.getAttribute('aria-pressed')).toBe('false');
+    expect(onError).toHaveBeenCalledTimes(2);
   });
 });
