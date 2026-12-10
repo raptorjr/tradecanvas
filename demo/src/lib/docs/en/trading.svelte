@@ -484,3 +484,6 @@ new Chart(host, { features: { marks: false } })            // or chart.setFeatur
 chart.setExecutionHistory([]) // clear
 `}</code></pre>
 <p>Hover a fill to read its quantity, price, reason and a time label. For a simulated or masked calendar, provide <code>formatTime</code> to the options, taking milliseconds and returning a display label. Clear or replace the history when changing symbols. The host chooses how many completed trades to pass; the overlay has no fill-count truncation.</p>
+
+<h2>Host-owned order quantity editor</h2>
+<p>Opt in per working order with <code>quantityEditable: true</code> and listen for <code>orderQuantityClick</code> (order ID, quantity and price). The click requests an editor; the chart does not amend the order or call an execution adapter. The rest of the tag still drags the price. Locked or non-draggable orders do not offer the control.</p>

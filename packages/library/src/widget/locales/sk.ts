@@ -185,6 +185,7 @@ export const SK_MESSAGES: WidgetMessages = {
   'nav.zoomOut': 'Oddialiť',
   'nav.scrollLeft': 'Posunúť doľava',
   'nav.scrollRight': 'Posunúť doprava',
+  'nav.latest': 'Prejsť na najnovšiu sviečku',
   'nav.reset': 'Obnoviť zobrazenie grafu',
 
   // Screen readers

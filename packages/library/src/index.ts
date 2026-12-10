@@ -52,6 +52,7 @@ export type {
   BarClickPayload,
   VisibleRangeChangePayload,
   OrderModifyPayload,
+  OrderQuantityClickPayload,
   OrderCancelPayload,
   PositionModifyPayload,
   PositionClosePayload,

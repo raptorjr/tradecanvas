@@ -44,6 +44,7 @@ export type ChartEventType =
   | 'resize'
   | 'orderPlace'
   | 'orderModify'
+  | 'orderQuantityClick'
   | 'orderCancel'
   | 'positionClose'
   | 'positionReverse'
@@ -120,6 +121,8 @@ export interface ChartEvent<T = unknown> {
 
 export interface CrosshairMovePayload {
   point: Point;
+  /** Absolute price under the pointer in the main price pane, when available. */
+  price?: number;
   bar?: OHLCBar;
   barIndex?: number;
   /**
@@ -172,6 +175,13 @@ export interface BarClickPayload {
 export interface OrderModifyPayload {
   orderId: string;
   newPrice: number;
+}
+
+/** A click on an opted-in working order's quantity. This is a UI intent, not an execution command. */
+export interface OrderQuantityClickPayload {
+  orderId: string;
+  quantity: number;
+  price: number;
 }
 
 export interface OrderCancelPayload {
@@ -439,6 +449,7 @@ export interface ChartEventMap {
   /** A confirmed bracket the execution adapter took, as the order it placed (`connectExecution(adapter, { brackets: 'place' })`). */
   bracketOrder: { order: TradingOrder; bracket: BracketPlacePayload };
   orderModify: OrderModifyPayload;
+  orderQuantityClick: OrderQuantityClickPayload;
   orderCancel: OrderCancelPayload;
   positionClose: PositionClosePayload;
   positionModify: PositionModifyPayload;

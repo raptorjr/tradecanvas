@@ -106,7 +106,10 @@ export class TradingManager {
   setHidden(hidden: boolean): void {
     if (hidden === this.hidden) return;
     this.hidden = hidden;
-    if (hidden) this.dragHandler.cancel();
+    if (hidden) {
+      this.dragHandler.cancel();
+      if (this.armed?.type === 'editOrderQuantity') this.armed = null;
+    }
     this.requestRender?.();
   }
 
@@ -122,7 +125,10 @@ export class TradingManager {
   setLocked(locked: boolean): void {
     if (locked === this.locked) return;
     this.locked = locked;
-    if (locked) this.dragHandler.cancel();
+    if (locked) {
+      this.dragHandler.cancel();
+      if (this.armed?.type === 'editOrderQuantity') this.armed = null;
+    }
     this.requestRender?.();
   }
 
@@ -208,12 +214,20 @@ export class TradingManager {
 
   /** Whether `pos` is over a button on an order or position line. */
   isOverButton(pos: Point): boolean {
-    return this.config.enabled && buttonAt(this.buttons, pos) !== null;
+    const button = buttonAt(this.buttons, pos);
+    return this.config.enabled && button !== null && (button.action.type !== 'editOrderQuantity' || (!this.hidden && !this.locked));
   }
 
   /** A button's intent: cancel an order, close or reverse a position, remove a stop. */
   private runButton(action: LineButtonAction): void {
     switch (action.type) {
+      case 'editOrderQuantity': {
+        const order = this.orders.find(o => o.id === action.orderId);
+        if (!this.hidden && !this.locked && this.config.enabled && order?.quantityEditable === true && order.draggable !== false && order.quantity === action.quantity && order.price === action.price) {
+          this.eventCallback?.('orderQuantityClick', { orderId: order.id, quantity: order.quantity, price: order.price });
+        }
+        break;
+      }
       case 'cancelOrder':
         this.eventCallback?.('orderCancel', { orderId: action.orderId });
         break;
@@ -343,6 +357,7 @@ export class TradingManager {
     // A button on a line before the line itself (an SL line is draggable too).
     if (button?.action.type === 'addStop') return this.dragOutStop(button.action, pos, viewport);
     if (button) {
+      if (button.action.type === 'editOrderQuantity' && (this.hidden || this.locked)) return false;
       this.armed = button.action;
       return true;
     }
@@ -536,7 +551,7 @@ export class TradingManager {
       ...this.bracket.tags(viewport, theme),
       ...this.orderDraft.tags(viewport, theme, this.currentPrice),
       ...this.positionRenderer.tags(positions, this.currentPrice, viewport, positionConfig, drag),
-      ...this.orderRenderer.tags(orders, viewport, config, drag),
+      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable ? { ...o, quantityEditable: false } : o) : orders, viewport, config, drag),
     ];
     drawTags(ctx, tags, viewport, theme, this.buttons, this.tagBoxes, this.tagInset, this.drawnTags, config.tagSide);
   }

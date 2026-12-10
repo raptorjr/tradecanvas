@@ -23,6 +23,11 @@ around it.
 `widget.getChart()` returns the `Chart` inside a widget, so everything below
 also works on a widget.
 
+For a `ChartWidgetGrid`, pass `sharedSettingsStorageKey` to share and remember
+confirmed chart settings across panes. Appearance preferences follow their
+theme. Use `sharedDrawingTools` and `sharedDrawingToolsStorageKey` to share and
+remember drawing controls, including the palette.
+
 ## Rules that avoid most bugs
 
 1. **Give the container a size** (width and height) before creating the chart.
@@ -261,6 +266,7 @@ A tool of your own (`registerPlugin({ kind: 'drawing', plugin })`) is named by i
 Positions and orders get a tag at the right end of their lines (quantity, side, open profit;
 what a stop or a target would make) with × and ⇅ (`setTradingConfig({ lineButtons })`), and
 their prices on the axis; a press on an order's, a stop's or a target's tag drags its line.
+Opt in per working order with `quantityEditable: true` and listen for `orderQuantityClick` (payload: orderId, quantity, price) to open a host-owned editor. The chart does not change quantity or send this UI intent to an execution adapter.
 
 ## Signals, trades and replay
 
@@ -439,3 +445,6 @@ own CSS through `--tcw-*` variables and `[data-tcw-part~="name"]` (stable throug
 - Docs site: https://tradecanvas.dev/ · API: https://tradecanvas.dev/docs/api
 
 For host-managed data, `widget.setHostStatus({ connection: { state: 'connected', message: 'Live' }, market: { state: 'open', text: 'Market open' } })` updates native status indicators. Pass `null` for adapter-derived status. The host owns accuracy and freshness of these labels.
+
+
+Grid hosts can use `grid.setCrosshairSyncMode('off' | 'time' | 'both')` (choose one literal). `both` mirrors absolute prices only for identical symbols; the host may persist the preference. `Chart.setCrosshairTime(time, price)` mirrors without emitting pointer events.

@@ -20,6 +20,8 @@ export interface WidgetLayoutContent {
    * were kept has none, and opening it leaves them as they are.
    */
   settings?: Partial<ChartSettingsState>;
+  /** Whether this pane's indicator legend list was collapsed. */
+  indicatorLegendCollapsed?: boolean;
 }
 
 /** The price scales a layout or a link may name. */
@@ -50,6 +52,7 @@ export function readWidgetLayout(value: unknown): WidgetLayoutContent | null {
     invertScale: value.invertScale === true,
     chart: isRecord(value.chart) ? layoutChartState(value.chart) : null,
     ...(isRecord(value.settings) ? { settings: readChartSettings(value.settings, LAYOUT_LEAVES) } : {}),
+    ...(typeof value.indicatorLegendCollapsed === 'boolean' ? { indicatorLegendCollapsed: value.indicatorLegendCollapsed } : {}),
   };
 }
 

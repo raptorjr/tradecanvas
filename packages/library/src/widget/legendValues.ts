@@ -78,3 +78,11 @@ export function formatIndicatorValue(value: number, locale = 'en-US'): string {
   if (Math.abs(value) >= 1e6) return compactFormat(locale).format(value);
   return formatPrice(value, indicatorValuePrecision(value), locale);
 }
+
+/** ATR keeps the current reading first; the parenthesized reading is historical. */
+export function atrReadout(latest: readonly LegendValue[], hovered: readonly LegendValue[], historical: boolean, format: (value: number) => string): { text: string; color: string | null }[] {
+  const current = latest[0];
+  const past = hovered[0];
+  if (!current) return historical && past ? [{ text: '— (' + format(past.value) + ')', color: null }] : [];
+  return [{ text: format(current.value), color: current.color }, ...(historical && past ? [{ text: '(' + format(past.value) + ')', color: null }] : [])];
+}

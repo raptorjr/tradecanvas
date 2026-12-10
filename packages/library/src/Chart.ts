@@ -50,7 +50,7 @@ import type { ResolvedLayout, ChartStyleKey, ChartStyleOverrides, ChartStyleOver
 import { readChartTypeOptions, tickBarCount, barTimeUnit, readChartStyleOverrides, readIndicatorPlotStyles, readPaneStyle } from '@tradecanvas/commons';
 import { PriceLines, type BidAsk, SymbolSeriesStore, CompareSymbolIndicator, CompareSymbolPaneIndicator, SpreadIndicator, CorrelationCoefficientIndicator, CorrelationLogIndicator, axisTimes, HiLoRenderer, PointAndFigureRenderer, isPriceLevelAlert, loadWebGL, gpuContextsLeft, whenGpuContextFree, idleCssCursor, isCrosshairCursor } from '@tradecanvas/core';
 import type { GpuRenderer, RendererMode } from '@tradecanvas/core';
-import { indicatorWorkerPool, INDICATOR_WORKER_MIN_BARS, THEME_LOOK_KEYS, valuePlots, panelScale, panelScaleTexts, panelTagText, type IndicatorWorkerLease } from '@tradecanvas/core';
+import { indicatorWorkerPool, INDICATOR_WORKER_MIN_BARS, THEME_LOOK_KEYS, valuePlots, panelScaleTexts, panelTagText, type IndicatorWorkerLease } from '@tradecanvas/core';
 import { regularHoursFilter } from './regularHours.js';
 import { ChartA11y } from './chartA11y.js';
 import { barDateZone, barsAreDaily, zonedDateFormatter } from '@tradecanvas/commons';
@@ -722,7 +722,7 @@ export class Chart {
         }
 
         // Emit for external consumers
-        this.eventBus.emit('crosshairMove', { point, bar, barIndex, ...(time !== undefined ? { time } : {}), ...(prevClose !== undefined ? { prevClose } : {}) });
+        this.eventBus.emit('crosshairMove', { point, bar, barIndex, ...(inPlot && this.crosshairHandler.getCursor() !== 'arrow' ? { price: yToPrice(point.y, vs) } : {}), ...(time !== undefined ? { time } : {}), ...(prevClose !== undefined ? { prevClose } : {}) });
       } else {
         this.crosshairTooltip.hide();
         this.chartLegend.setHoverBar(null);
@@ -736,6 +736,7 @@ export class Chart {
 
     // Chart legend (OHLCV overlay)
     this.chartLegend = new ChartLegend();
+    this.indicatorEngine.setLegendBottomReader(() => this.getLegendBottom() + (this.legendStack?.height ?? 0));
     this.chartLegend.setChartType(this.options.chartType);
     this.chartLegend.setLocale(this.numberLocale);
     this.chartLegend.setSpacing(legendSpacing(spacing));
@@ -2545,6 +2546,11 @@ export class Chart {
     return this.drawingManager.getActiveStyle();
   }
 
+  /** @internal Set the style applied to newly drawn objects of a tool. */
+  setDrawingToolStyle(type: DrawingToolType, style: Partial<DrawingStyle>): void {
+    this.drawingManager.setToolStyle(type, style);
+  }
+
   getSelectedDrawingId(): string | null {
     return this.drawingManager.getSelectedDrawingId();
   }
@@ -4064,6 +4070,16 @@ export class Chart {
     this.updateViewportAndRender();
   }
 
+  /** Whether the latest displayed bar is outside the plot. False for an empty chart. */
+  isLatestBarOffscreen(): boolean {
+    const data = this.getDisplayData();
+    if (!data.length) return false;
+    const { offset, barWidth, barSpacing, chartRect } = this.viewport.getState();
+    if (chartRect.width <= 0 || barWidth + barSpacing <= 0) return false;
+    const x = (data.length - 1) * (barWidth + barSpacing) + barWidth / 2 - offset;
+    return x < 0 || x > chartRect.width;
+  }
+
   scrollToEnd(): void {
     this.viewport.scrollToEnd();
     this.updateViewportAndRender();
@@ -4444,17 +4460,24 @@ export class Chart {
   }
 
   /**
-   * Show a time-only crosshair — a vertical line and time label on the bar
-   * that contains `time` — as when mirroring another chart; null clears it.
-   * The legend reads that bar, and `crosshairSync` says which one; no
-   * `crosshairMove` fires, so linked charts don't echo each other.
+   * Enable continuous same-bar price updates for a linked crosshair.
+   * The default reports only changes of the hovered bar.
    */
-  setCrosshairTime(time: number | null): void {
+  setCrosshairPriceTracking(on: boolean): void { this.crosshairHandler.setTrackPrice(on); }
+
+  /**
+   * Mirror another chart's time and optionally absolute price; null clears it.
+   * The legend reads the mirrored bar. No `crosshairMove` fires, so linked
+   * charts do not echo each other.
+   */
+  setCrosshairTime(time: number | null, price: number | null = null): void {
     const data = this.getDisplayData();
     const slot = time === null || data.length === 0 ? null : Math.floor(timestampToBarIndex(time, data));
-    if (slot === this.crosshairHandler.getSyncedSlot()) return;
-    this.crosshairHandler.setSyncedSlot(slot);
-    this.showSyncedBar(slot);
+    const sameSlot = slot === this.crosshairHandler.getSyncedSlot();
+    const nextPrice = slot !== null && price !== null && Number.isFinite(price) ? price : null;
+    if (sameSlot && nextPrice === this.crosshairHandler.getSyncedPrice()) return;
+    this.crosshairHandler.setSyncedSlot(slot, nextPrice);
+    if (!sameSlot) this.showSyncedBar(slot);
     this.engine.requestRender(LayerType.Hover);
   }
 
@@ -6789,8 +6812,9 @@ export class Chart {
   private paneAxisTexts(): { paneLabels: string[]; paneTags: string[] } {
     if (!this.features.indicators) return { paneLabels: [], paneTags: [] };
     const locale = this.numberLocale;
-    // A pane folded to its header, or flat, writes no scale and no tags: nothing to make room for.
-    const panes = this.buildPanelRenderInfos().filter((p) => p.rect.height > 0 && panelScale(p.viewport) !== null);
+    // A folded pane writes its latest value in the header, not on the axis.
+    // Its header height alone must not reserve space for hidden axis tags.
+    const panes = this.buildPanelRenderInfos().filter((p) => !this.isPaneCollapsed(p.instanceId) && p.viewport.chartRect.height >= 8);
     const paneLabels = panes.flatMap((p) => panelScaleTexts(p.viewport, locale));
     const paneTags = this.features.indicatorValueLabels
       ? panes.flatMap((p) => [p.instanceId, ...(p.members ?? [])]
