@@ -6812,8 +6812,9 @@ export class Chart {
   private paneAxisTexts(): { paneLabels: string[]; paneTags: string[] } {
     if (!this.features.indicators) return { paneLabels: [], paneTags: [] };
     const locale = this.numberLocale;
-    // A folded or flat pane still shows its latest numerical value in its header.
-    const panes = this.buildPanelRenderInfos().filter((p) => p.rect.height >= 16);
+    // A folded pane writes its latest value in the header, not on the axis.
+    // Its header height alone must not reserve space for hidden axis tags.
+    const panes = this.buildPanelRenderInfos().filter((p) => !this.isPaneCollapsed(p.instanceId) && p.viewport.chartRect.height >= 8);
     const paneLabels = panes.flatMap((p) => panelScaleTexts(p.viewport, locale));
     const paneTags = this.features.indicatorValueLabels
       ? panes.flatMap((p) => [p.instanceId, ...(p.members ?? [])]

@@ -196,14 +196,13 @@ export class WidgetDockArea {
     const { bar, prevClose } = hovered;
     const change = bar.close - prevClose;
     const changePct = prevClose !== 0 ? (change / prevClose) * 100 : 0;
-    const inOwnPane = new Set(this.host.chart.getIndicatorPanes().flatMap((pane) => pane.instanceIds ?? [pane.instanceId]));
     const locale = this.host.settingsState.numberLocale || 'en-US';
 
     const indicators = this.host.chart.getActiveIndicators().map((ind) => {
       // The values drawn: a recompute in the indicator worker is not finished here on each move.
       const series = this.host.chart.getIndicatorOutput(ind.instanceId, { drawn: true })?.series;
       const point = series?.[idx] ?? null;
-      const inPriceUnits = readsChartPrices(ind, inOwnPane.has(ind.instanceId));
+      const inPriceUnits = readsChartPrices(ind);
       // The drawn lines by their titles ("Signal"), else every field by its key.
       const fields = (ind.descriptor.plots ? valuePlots(ind.descriptor.plots) : undefined)?.map((p) => [p.key, p.title] as const)
         ?? Object.keys(point ?? {}).map((k) => [k, k] as const);

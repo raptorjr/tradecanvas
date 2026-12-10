@@ -87,13 +87,13 @@ export function readsChartPrices(ind: {
   scale?: 'left';
   descriptor: Pick<IndicatorDescriptor, 'placement' | 'inputs' | 'independentScale' | 'legendValueFormat'>;
   params?: Readonly<Record<string, unknown>>;
-}, inOwnPane: boolean): boolean {
+}): boolean {
   if (SYMBOL_INDICATOR_IDS.has(ind.id) || ind.descriptor.independentScale || ind.descriptor.legendValueFormat === 'volume') return false;
   const source = sourceParam(ind.descriptor);
   if (source && parseIndicatorSource(ind.params?.[source])) return false;
   if (PRICE_DISTANCE_STUDIES.has(ind.id)) return true;
   // An unclassified separate scale must keep its own precision.
-  return ind.scale !== 'left' && (!inOwnPane || ind.descriptor.placement === 'overlay');
+  return ind.scale !== 'left' && ind.descriptor.placement === 'overlay';
 }
 
 /** What the legend reads of the widget around it, and asks of it. */
@@ -179,7 +179,7 @@ export class WidgetLegendView {
       const offInterval = ind.visible && ind.shown === false && !offChartType;
       const values = offInterval || offChartType ? [] : legendValues(ind.descriptor, point, style?.colors ?? [], style?.plots);
       const format = (value: number) => ind.descriptor.legendValueFormat === 'volume' ? formatVolumeLoc(value, locale)
-        : this.host.indicatorValueText(value, readsChartPrices(ind, pane !== null), locale);
+        : this.host.indicatorValueText(value, readsChartPrices(ind), locale);
       // ATR is used for current risk sizing, not just inspecting history.
       // Its first figure stays current, with the hovered bar in parentheses.
       const readout = ind.id === 'atr' && !offInterval && !offChartType

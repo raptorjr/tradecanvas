@@ -1,5 +1,7 @@
 ## Unreleased
 
+- A folded indicator pane no longer reserves width for value-axis tags it does not display.
+
 - Indicator legend and Data Window readouts for price overlays and price-distance studies such as ATR follow the market's price precision, independent of their pane placement. Dimensionless studies and volume retain their own formatting.
 
 - Matching-symbol crosshair price lines and price labels remain visible when the synchronized time is outside the recipient chart's horizontal viewport. Each axis is clipped independently.
