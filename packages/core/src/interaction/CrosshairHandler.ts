@@ -306,9 +306,8 @@ export class CrosshairHandler {
     if (!this.position) {
       if (this.syncedSlot !== null) {
         this.renderSyncedTimeLabel(ctx, viewport, theme, data, this.syncedSlot, timeAxisY, timeColumns);
-        const x = barIndexToX(this.syncedSlot, viewport), { chartRect } = viewport;
         const y = this.syncedPriceY(viewport);
-        if (this.cursor !== 'arrow' && y !== null && x >= chartRect.x && x <= chartRect.x + chartRect.width) this.drawPricePill(ctx, viewport, theme, y, priceRows);
+        if (this.cursor !== 'arrow' && y !== null) this.drawPricePill(ctx, viewport, theme, y, priceRows);
       }
       return;
     }
@@ -443,10 +442,13 @@ export class CrosshairHandler {
   private renderSynced(ctx: CanvasRenderingContext2D, viewport: ViewportState, theme: Theme, slot: number): void {
     const x = barIndexToX(slot, viewport);
     const { chartRect } = viewport;
-    if (x < chartRect.x || x > chartRect.x + chartRect.width) return;
     const looks = crosshairLooks(theme);
-    if (this.magnetMode && slot >= 0 && slot < this.series().length) drawBarTint(ctx, x, viewport, looks.vertical.color);
-    drawVerticalLine(ctx, x, chartRect, looks.vertical);
+    // Time and price have independent visibility. An offscreen time does not
+    // make a visible absolute price disappear, or move it to a plot edge.
+    if (x >= chartRect.x && x <= chartRect.x + chartRect.width) {
+      if (this.magnetMode && slot >= 0 && slot < this.series().length) drawBarTint(ctx, x, viewport, looks.vertical.color);
+      drawVerticalLine(ctx, x, chartRect, looks.vertical);
+    }
     const y = this.syncedPriceY(viewport), h = looks.horizontal;
     if (y !== null && h.visible) {
       const row = crispY(ctx, y, h.width);
