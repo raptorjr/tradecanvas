@@ -4,27 +4,38 @@ import { inPlot } from './plot.js';
 
 export type MergeAllowed = (source: TradingOrder, destination: TradingOrder, quantity: number) => boolean;
 
-/** Explicit two-market-tick magnet, independent of zoom and label layout. */
-export const ORDER_MERGE_TICKS = 2;
-export function mergeDestination(source: TradingOrder, price: number, quantity: number, orders: TradingOrder[], viewport: ViewportState, allowed?: MergeAllowed, tickSize?: number): TradingOrder | undefined {
-  if (typeof tickSize !== 'number' || !Number.isFinite(tickSize) || tickSize <= 0 || !Number.isFinite(price)) return undefined;
-  if (!source.quantitySplitDraggable || source.draggable === false || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > source.quantity) return undefined;
-  const y = priceToY(price, viewport);
-  if (!inPlot(y, viewport)) return undefined;
-  const compatible = (o: TradingOrder) => o.id !== source.id && o.quantitySplitDraggable === true && o.draggable !== false
+/** Quantize the drag preview and release to the same valid market tick.
+ * Missing/invalid tick size leaves ordinary dragging unchanged. */
+export function marketTickPrice(price: number, tickSize?: number): number {
+  if (typeof tickSize !== 'number' || !Number.isFinite(tickSize) || tickSize <= 0 || !Number.isFinite(price)) return price;
+  const index = Math.round(price / tickSize);
+  if (!Number.isSafeInteger(index)) return price;
+  // Remove binary floating-point noise using the tick's decimal precision,
+  // including sizes expressed in scientific notation.
+  const [mantissa, exponent = '0'] = String(tickSize).split('e');
+  const decimals = Math.min(100, Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent)));
+  return Number((index * tickSize).toFixed(decimals));
+}
+
+/** No magnet: a merge is a unique compatible order at the rounded tick. */
+export function matchingMergeOrders(source: TradingOrder, price: number, quantity: number, orders: TradingOrder[], viewport: ViewportState, tickSize?: number): TradingOrder[] {
+  if (typeof tickSize !== 'number' || !Number.isFinite(tickSize) || tickSize <= 0 || !Number.isFinite(price)) return [];
+  if (!source.quantitySplitDraggable || source.draggable === false || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > source.quantity) return [];
+  const index = Math.round(price / tickSize);
+  if (!Number.isSafeInteger(index) || !inPlot(priceToY(marketTickPrice(price, tickSize), viewport), viewport)) return [];
+  const epsilon = tickSize * 1e-7;
+  return orders.filter(o => o.id !== source.id && o.quantitySplitDraggable === true && o.draggable !== false
     && o.side === source.side && o.type === source.type && o.label === source.label
     && Number.isSafeInteger(o.quantity) && o.quantity > 0
-    && [source, o].every(x => x.stopLoss === undefined && x.takeProfit === undefined && x.trailingStop === undefined && x.stopPrice === undefined);
-  // Compare actual price distance, not rounded pixels. A small tolerance
-  // avoids excluding an exact boundary due to floating-point representation.
-  const epsilon = tickSize * 1e-7;
-  const near = orders.filter(compatible).map(o => ({ o, y: priceToY(o.price, viewport), distance: Math.abs(o.price - price) }))
-    .filter(x => inPlot(x.y, viewport) && x.distance <= ORDER_MERGE_TICKS * tickSize + epsilon)
-    .sort((a, b) => a.distance - b.distance);
-  const first = near[0];
-  if (!first || near[1] && Math.abs(first.distance - near[1].distance) <= epsilon) return undefined;
-  if (allowed && !allowed(source, first.o, quantity)) return undefined;
-  return first.o;
+    && [source, o].every(x => x.stopLoss === undefined && x.takeProfit === undefined && x.trailingStop === undefined && x.stopPrice === undefined)
+    && Number.isFinite(o.price) && Math.abs(o.price - marketTickPrice(o.price, tickSize)) <= epsilon
+    && Math.round(o.price / tickSize) === index && inPlot(priceToY(o.price, viewport), viewport));
+}
+
+export function mergeDestination(source: TradingOrder, price: number, quantity: number, orders: TradingOrder[], viewport: ViewportState, allowed?: MergeAllowed, tickSize?: number): TradingOrder | undefined {
+  const matches = matchingMergeOrders(source, price, quantity, orders, viewport, tickSize);
+  if (matches.length !== 1 || allowed && !allowed(source, matches[0], quantity)) return undefined;
+  return matches[0];
 }
 
 export function mergedPreview(orders: TradingOrder[], source: TradingOrder, destination: TradingOrder, quantity: number): TradingOrder[] {

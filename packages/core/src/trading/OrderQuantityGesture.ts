@@ -1,7 +1,7 @@
 import type { OrderQuantityDragPayload, Point, TradingOrder, ViewportState } from '@tradecanvas/commons';
 import { priceToY, yToPrice } from '../viewport/ScaleMapping.js';
 import { clampToPlot } from './plot.js';
-import { mergeDestination, mergedPreview, type MergeAllowed } from './OrderMergePreview.js';
+import { mergeDestination, mergedPreview, matchingMergeOrders, marketTickPrice, type MergeAllowed } from './OrderMergePreview.js';
 
 /** Host-owned quantity drag; preview copies never enter the order book. */
 export class OrderQuantityGesture {
@@ -64,6 +64,8 @@ export class OrderQuantityGesture {
   preview(orders: TradingOrder[], allowed?: MergeAllowed, tickSize?: number): TradingOrder[] {
     if (!this.moved) return orders;
     const selected = this.quantity;
+    const price = marketTickPrice(this.price, tickSize);
+    if (price === this.source.price) return orders;
     const destination = this.destination(orders, allowed, tickSize);
     if (destination) return mergedPreview(orders, this.source, destination, selected);
     return orders.flatMap(order => {
@@ -71,7 +73,7 @@ export class OrderQuantityGesture {
       const base = { ...order, draggable: false, quantityEditable: false, quantitySplitDraggable: false };
       return [
         ...(selected < order.quantity ? [{ ...base, quantity: order.quantity - selected }] : []),
-        { ...base, quantity: selected, price: this.price },
+        { ...base, quantity: selected, price },
       ];
     });
   }
@@ -81,7 +83,9 @@ export class OrderQuantityGesture {
     const { chartRect: r } = this.viewport;
     if (pos.x < r.x || pos.x > r.x + r.width || pos.y < r.y || pos.y > r.y + r.height) return null;
     // Release uses the last pointer-move preview, not a different rounded price.
-    const price = this.destination(orders, allowed, tickSize)?.price ?? this.price;
+    const destination = this.destination(orders, allowed, tickSize);
+    if (!destination && matchingMergeOrders(this.source, this.price, this.quantity, orders, this.viewport, tickSize).length) return null;
+    const price = destination?.price ?? marketTickPrice(this.price, tickSize);
     if (!Number.isFinite(price) || price === this.source.price) return null;
     return { orderId: this.source.id, quantity: this.source.quantity, moveQuantity: this.quantity, previousPrice: this.source.price, newPrice: price };
   }

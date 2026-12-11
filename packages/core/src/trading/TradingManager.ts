@@ -15,7 +15,7 @@ import { OrderRenderer } from './OrderRenderer.js';
 import { PositionRenderer } from './PositionRenderer.js';
 import { TradingDragHandler } from './TradingDragHandler.js';
 import { OrderQuantityGesture } from './OrderQuantityGesture.js';
-import { mergeDestination, mergedPreview, mergeBookKey } from './OrderMergePreview.js';
+import { mergeDestination, mergedPreview, mergeBookKey, matchingMergeOrders, marketTickPrice } from './OrderMergePreview.js';
 import { TradingContextMenu } from './TradingContextMenu.js';
 import { BracketTool, bracketRiskReward } from './BracketTool.js';
 import { OrderDraftTool } from './OrderDraftTool.js';
@@ -517,12 +517,14 @@ export class TradingManager {
       if (result.sourceType === 'order') {
         const source = this.orders.find(o => o.id === result.id);
         const destination = source && this.mergeViewport ? mergeDestination(source, result.newPrice, source.quantity, this.orders, this.mergeViewport, this.config.orderMergeAllowed, this.config.orderMergeTickSize) : undefined;
+        const newPrice = destination?.price ?? (source?.quantitySplitDraggable ? marketTickPrice(result.newPrice, this.config.orderMergeTickSize) : result.newPrice);
+        const blockedMerge = !!source && !!this.mergeViewport && !destination && matchingMergeOrders(source, result.newPrice, source.quantity, this.orders, this.mergeViewport, this.config.orderMergeTickSize).length > 0;
         // Never send a merge that was not displayed, or fall back to a raw
         // price after a displayed destination ceased being valid.
-        if (destination?.id === shownMerge && (!source?.quantitySplitDraggable || pos && this.mergeViewport && inPlot(pos.y, this.mergeViewport) && pos.x >= this.mergeViewport.chartRect.x && pos.x <= this.mergeViewport.chartRect.x + this.mergeViewport.chartRect.width)) {
+        if (!blockedMerge && newPrice !== result.previousPrice && destination?.id === shownMerge && (!source?.quantitySplitDraggable || pos && this.mergeViewport && inPlot(pos.y, this.mergeViewport) && pos.x >= this.mergeViewport.chartRect.x && pos.x <= this.mergeViewport.chartRect.x + this.mergeViewport.chartRect.width)) {
           this.eventCallback?.('orderModify', {
             orderId: result.id,
-            newPrice: destination?.price ?? result.newPrice,
+            newPrice,
             previousPrice: result.previousPrice,
           });
         }
@@ -617,7 +619,9 @@ export class TradingManager {
     }
     const source = drag?.sourceType === 'order' && drag.currentPrice !== drag.startPrice ? orders.find(o => o.id === drag.orderId) : undefined;
     const destination = source && drag ? mergeDestination(source, drag.currentPrice, source.quantity, orders, viewport, this.config.orderMergeAllowed, this.config.orderMergeTickSize) : undefined;
-    return source && destination ? { orders: mergedPreview(orders, source, destination, source.quantity), drag: null, mergeId: destination.id } : { orders, drag, floatingOrder: source?.quantitySplitDraggable ? source : undefined };
+    if (source && destination) return { orders: mergedPreview(orders, source, destination, source.quantity), drag: null, mergeId: destination.id };
+    const roundedDrag = source?.quantitySplitDraggable && drag ? { ...drag, currentPrice: marketTickPrice(drag.currentPrice, this.config.orderMergeTickSize) } : drag;
+    return { orders, drag: roundedDrag, floatingOrder: source?.quantitySplitDraggable && roundedDrag?.currentPrice !== source.price ? source : undefined };
   }
 
   private renderInPlot(ctx: CanvasRenderingContext2D, viewport: ViewportState, theme: Theme): void {

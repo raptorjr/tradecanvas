@@ -1,17 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { mergeDestination } from '../OrderMergePreview.js';
+import { mergeDestination, marketTickPrice } from '../OrderMergePreview.js';
 import { unitViewport } from '../../drawings/__tests__/fixtures.js';
 import { layoutTags } from '../tradingTags.js';
 describe('tick-based merge resolution', () => {
-  it('uses identical price distance at every zoom, including decimal ticks and both approaches', () => {
+  it('matches only the same rounded tick at every zoom, including decimal ticks and both approaches', () => {
     for (const tick of [.1, .25, 1]) for (const range of [{ min: 0, max: 100 }, { min: 30, max: 90 }, { min: 1, max: 1000 }]) {
       const viewport = { ...unitViewport, priceRange: range };
       const source = { id: 's', side: 'sell' as const, type: 'limit' as const, price: 80, quantity: 2, quantitySplitDraggable: true };
       const target = { ...source, id: 'd', price: 40, quantity: 1 };
       for (const direction of [-1, 1]) {
-        expect(mergeDestination(source, 40 + direction * 2 * tick, 1, [source, target], viewport, undefined, tick)).toBe(target);
-        expect(mergeDestination(source, 40 + direction * 2.1 * tick, 1, [source, target], viewport, undefined, tick)).toBeUndefined();
+        expect(mergeDestination(source, 40 + direction * .49 * tick, 1, [source, target], viewport, undefined, tick)).toBe(target);
+        expect(mergeDestination(source, 40 + direction * .51 * tick, 1, [source, target], viewport, undefined, tick)).toBeUndefined();
+        expect(mergeDestination(source, 40 + direction * tick, 1, [source, target], viewport, undefined, tick)).toBeUndefined();
+        expect(marketTickPrice(40 + direction * .49 * tick, tick)).toBe(40);
+        expect(marketTickPrice(40 + direction * .8 * tick, tick)).toBeCloseTo(40 + direction * tick);
       }
+      expect(mergeDestination(source, 40, 1, [source, target], viewport, undefined, tick)).toBe(target);
+      expect(mergeDestination(source, 40, 1, [source, target, { ...target, id: 'duplicate' }], viewport, undefined, tick)).toBeUndefined();
       expect(mergeDestination(source, 40, 1, [source, target], viewport)).toBeUndefined();
       expect(mergeDestination(source, 40, 1, [source, target], viewport, () => false, tick)).toBeUndefined();
     }

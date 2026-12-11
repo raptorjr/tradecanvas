@@ -153,7 +153,7 @@ export interface TradingConfig {
   orderDetailLabel?: (order: TradingOrder, price: number) => string;
   /** Optional host preflight for merge previews of opted-in quantity-split orders. Must be synchronous and side-effect free. */
   orderMergeAllowed?: (source: TradingOrder, destination: TradingOrder, quantity: number) => boolean;
-  /** Actual market tick size for the two-tick merge magnet. Missing or invalid disables snapping. */
+  /** Actual market tick size for exact-tick order dragging and merging. Missing or invalid disables merge snapping. */
   orderMergeTickSize?: number;
   /** Optional display-only color for a working order at its displayed price. Undefined uses the side color. */
   orderColor?: (order: TradingOrder, price: number) => string | undefined;
