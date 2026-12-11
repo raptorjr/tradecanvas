@@ -479,3 +479,45 @@ describe('TradingManager: host-owned quantity split gesture', () => {
     expect(events[0]).toEqual({ event: 'orderQuantityClick', data: { orderId: 'split', quantity: 5, price: 70 } });
   });
 });
+
+describe('native merge preview and drop share the exact destination', () => {
+  const source = { id: 'source', side: 'sell' as const, type: 'limit' as const, price: 80, quantity: 2, quantitySplitDraggable: true };
+  const destination = { ...source, id: 'dest', price: 40, quantity: 1 };
+  const setup = () => { manager.setPositions([]); manager.setOrders([source, destination]); render(); };
+  it('shows the combined quantity and emits the exact destination price for a split', () => {
+    setup();
+    const at = buttonCentre('editOrderQuantity', { orderId: 'source' });
+    manager.onPointerDown(at, unitViewport);
+    const end = { x: at.x, y: at.y + 30 };
+    manager.onPointerMove(end, unitViewport);
+    const drawn = recordingCtx(); manager.render(drawn.ctx, unitViewport, theme);
+    expect(drawn.texts).toContain('Merge · Sell limit');
+    expect(drawn.texts).toContain('2');
+    expect(events).toEqual([]);
+    manager.onPointerUp(end);
+    expect(events).toEqual([{ event: 'orderQuantityDrag', data: { orderId: 'source', quantity: 2, moveQuantity: 1, previousPrice: 80, newPrice: 40 } }]);
+    expect(manager.getOrders()).toEqual([source, destination]);
+  });
+  it('normal drag merges the entire quantity and shows one combined preview', () => {
+    setup(); const at = { x: 400, y: 20 }, end = { x: 400, y: 50 };
+    manager.onPointerDown(at, unitViewport); manager.onPointerMove(end, unitViewport);
+    const drawn = recordingCtx(); manager.render(drawn.ctx, unitViewport, theme);
+    expect(drawn.texts).toContain('Merge · Sell limit'); expect(drawn.texts).toContain('3');
+    manager.onPointerUp(end);
+    expect(events).toEqual([{ event: 'orderModify', data: { orderId: 'source', previousPrice: 80, newPrice: 40 } }]);
+  });
+  it('a host-vetoed destination has no merge cue, and a changed book cancels a shown merge', () => {
+    setup(); manager.setConfig({ orderMergeAllowed: () => false });
+    const at = buttonCentre('editOrderQuantity', { orderId: 'source' }), end = { x: at.x, y: at.y + 30 };
+    manager.onPointerDown(at, unitViewport); manager.onPointerMove(end, unitViewport);
+    const denied = recordingCtx(); manager.render(denied.ctx, unitViewport, theme);
+    expect(denied.texts).not.toContain('Merge · Sell limit'); manager.cancelPointer();
+    manager.setConfig({ orderMergeAllowed: () => true }); render();
+    const again = buttonCentre('editOrderQuantity', { orderId: 'source' });
+    manager.onPointerDown(again, unitViewport); manager.onPointerMove(end, unitViewport);
+    const shown = recordingCtx(); manager.render(shown.ctx, unitViewport, theme);
+    expect(shown.texts).toContain('Merge · Sell limit');
+    manager.setOrders([source, { ...destination, price: 41 }]); manager.onPointerUp(end);
+    expect(events).toEqual([]);
+  });
+});

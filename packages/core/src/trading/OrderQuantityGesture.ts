@@ -1,6 +1,7 @@
 import type { OrderQuantityDragPayload, Point, TradingOrder, ViewportState } from '@tradecanvas/commons';
 import { priceToY, yToPrice } from '../viewport/ScaleMapping.js';
 import { clampToPlot } from './plot.js';
+import { mergeDestination, mergedPreview, type MergeAllowed } from './OrderMergePreview.js';
 
 /** Host-owned quantity drag; preview copies never enter the order book. */
 export class OrderQuantityGesture {
@@ -54,11 +55,17 @@ export class OrderQuantityGesture {
     this.price = yToPrice(clampToPlot(pos.y + this.offset, viewport), viewport);
   }
 
+  destination(orders: TradingOrder[], allowed?: MergeAllowed): TradingOrder | undefined {
+    return this.moved ? mergeDestination(this.source, this.price, this.quantity, orders, this.viewport, allowed) : undefined;
+  }
+
   // Copies share the source ID only in the renderer; no preview controls
   // are enabled. The host's actual order book stays intact.
-  preview(orders: TradingOrder[]): TradingOrder[] {
+  preview(orders: TradingOrder[], allowed?: MergeAllowed): TradingOrder[] {
     if (!this.moved) return orders;
     const selected = this.quantity;
+    const destination = this.destination(orders, allowed);
+    if (destination) return mergedPreview(orders, this.source, destination, selected);
     return orders.flatMap(order => {
       if (order.id !== this.source.id) return [order];
       const base = { ...order, draggable: false, quantityEditable: false, quantitySplitDraggable: false };
@@ -69,11 +76,12 @@ export class OrderQuantityGesture {
     });
   }
 
-  finish(pos: Point | undefined): OrderQuantityDragPayload | null {
+  finish(pos: Point | undefined, orders: TradingOrder[], allowed?: MergeAllowed): OrderQuantityDragPayload | null {
     if (!this.moved || !pos) return null;
     const { chartRect: r } = this.viewport;
     if (pos.x < r.x || pos.x > r.x + r.width || pos.y < r.y || pos.y > r.y + r.height) return null;
-    const price = yToPrice(clampToPlot(pos.y + this.offset, this.viewport), this.viewport);
+    // Release uses the last pointer-move preview, not a different rounded price.
+    const price = this.destination(orders, allowed)?.price ?? this.price;
     if (!Number.isFinite(price) || price === this.source.price) return null;
     return { orderId: this.source.id, quantity: this.source.quantity, moveQuantity: this.quantity, previousPrice: this.source.price, newPrice: price };
   }

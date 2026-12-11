@@ -96,7 +96,7 @@ export class OrderRenderer {
    * Each order's tag: its quantity, its side and kind, and a × that cancels
    * it; a tag on its stop and its target saying what they would make.
    */
-  tags(orders: TradingOrder[], viewport: ViewportState, config: TradingConfig, dragState: DragState | null, selection?: { orderId: string; quantity: number }): TradingTag[] {
+  tags(orders: TradingOrder[], viewport: ViewportState, config: TradingConfig, dragState: DragState | null, selection?: { orderId: string; quantity: number }, mergeId?: string): TradingTag[] {
     const colors = colorsOf(config);
     const tags: TradingTag[] = [];
     for (const order of orders) {
@@ -111,7 +111,7 @@ export class OrderRenderer {
               ? { action: { type: 'editOrderQuantity' as const, orderId: order.id, quantity: order.quantity, price: order.price } }
               : {}),
           },
-          { kind: 'text', text: orderKindText(order) },
+          { kind: 'text', text: order.id === mergeId ? 'Merge · ' + orderKindText(order) : orderKindText(order) },
         ];
         const detail = config.orderDetailLabel?.(order, price);
         if (detail) cells.push({ kind: 'text', text: detail });

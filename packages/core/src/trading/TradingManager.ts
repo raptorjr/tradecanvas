@@ -15,6 +15,7 @@ import { OrderRenderer } from './OrderRenderer.js';
 import { PositionRenderer } from './PositionRenderer.js';
 import { TradingDragHandler } from './TradingDragHandler.js';
 import { OrderQuantityGesture } from './OrderQuantityGesture.js';
+import { mergeDestination, mergedPreview, mergeBookKey } from './OrderMergePreview.js';
 import { TradingContextMenu } from './TradingContextMenu.js';
 import { BracketTool, bracketRiskReward } from './BracketTool.js';
 import { OrderDraftTool } from './OrderDraftTool.js';
@@ -39,6 +40,8 @@ export class TradingManager {
   private positionRenderer = new PositionRenderer();
   private dragHandler: TradingDragHandler;
   private quantityGesture: OrderQuantityGesture | null = null;
+  private mergeViewport: ViewportState | null = null;
+  private mergePreviewId: string | undefined;
   private contextMenu = new TradingContextMenu();
   private bracket = new BracketTool();
   private orderDraft = new OrderDraftTool();
@@ -83,6 +86,13 @@ export class TradingManager {
   // --- State ---
 
   setOrders(orders: TradingOrder[]): void {
+    const drag = this.dragHandler.getDragState();
+    const optedInDrag = drag?.sourceType === 'order' && this.orders.find(o => o.id === drag.orderId)?.quantitySplitDraggable;
+    if ((this.quantityGesture || optedInDrag) && mergeBookKey(this.orders) !== mergeBookKey(orders)) {
+      this.cancelQuantityGesture();
+      if (optedInDrag) this.dragHandler.cancel();
+      this.mergePreviewId = undefined;
+    }
     this.orders = orders;
     const gesture = this.quantityGesture;
     if (gesture && !gesture.matches(orders.find(o => o.id === gesture.orderId))) this.cancelQuantityGesture();
@@ -232,6 +242,7 @@ export class TradingManager {
   cancelQuantityGesture(): boolean {
     if (!this.quantityGesture) return false;
     this.quantityGesture = null;
+    this.mergePreviewId = undefined;
     this.armed = null;
     this.requestRender?.();
     return true;
@@ -436,6 +447,7 @@ export class TradingManager {
 
   onPointerMove(pointer: Point, viewport: ViewportState): boolean {
     if (this.quantityGesture) {
+      this.mergeViewport = viewport;
       this.quantityGesture.move(pointer, viewport, this.config.dragThreshold ?? 3);
       this.requestRender?.();
       return true;
@@ -454,6 +466,7 @@ export class TradingManager {
       return consumed;
     }
     if (!this.dragHandler.isActive()) return false;
+    this.mergeViewport = viewport;
     const consumed = this.dragHandler.onPointerMove(pos, viewport);
     if (consumed) this.requestRender?.();
     return consumed;
@@ -462,13 +475,16 @@ export class TradingManager {
   /** End a press; `pos` is where it ended (none when the pointer left: a pressed button does nothing). */
   onPointerUp(pos?: Point): boolean {
     this.grabOffset = 0;
+    const shownMerge = this.mergePreviewId;
+    this.mergePreviewId = undefined;
     if (this.quantityGesture) {
       const gesture = this.quantityGesture;
       const action = this.armed;
       this.quantityGesture = null;
       this.armed = null;
       if (this.config.enabled && !this.hidden && !this.locked && gesture.matches(this.orders.find(o => o.id === gesture.orderId))) {
-        const intent = gesture.finish(pos);
+        const destination = gesture.destination(this.orders, this.config.orderMergeAllowed);
+        const intent = destination?.id === shownMerge ? gesture.finish(pos, this.orders, this.config.orderMergeAllowed) : null;
         if (intent) this.eventCallback?.('orderQuantityDrag', intent);
         else if (gesture.plainClick && action && pos) {
           const over = buttonAt(this.buttons, pos);
@@ -499,11 +515,17 @@ export class TradingManager {
     const result = this.dragHandler.onPointerUp();
     if (result) {
       if (result.sourceType === 'order') {
-        this.eventCallback?.('orderModify', {
-          orderId: result.id,
-          newPrice: result.newPrice,
-          previousPrice: result.previousPrice,
-        });
+        const source = this.orders.find(o => o.id === result.id);
+        const destination = source && this.mergeViewport ? mergeDestination(source, result.newPrice, source.quantity, this.orders, this.mergeViewport, this.config.orderMergeAllowed) : undefined;
+        // Never send a merge that was not displayed, or fall back to a raw
+        // price after a displayed destination ceased being valid.
+        if (destination?.id === shownMerge && (!source?.quantitySplitDraggable || pos && this.mergeViewport && inPlot(pos.y, this.mergeViewport) && pos.x >= this.mergeViewport.chartRect.x && pos.x <= this.mergeViewport.chartRect.x + this.mergeViewport.chartRect.width)) {
+          this.eventCallback?.('orderModify', {
+            orderId: result.id,
+            newPrice: destination?.price ?? result.newPrice,
+            previousPrice: result.previousPrice,
+          });
+        }
       } else {
         this.eventCallback?.('positionModify', {
           positionId: result.id,
@@ -584,6 +606,14 @@ export class TradingManager {
     }
   }
 
+  private orderPreview(viewport: ViewportState): { orders: TradingOrder[]; drag: ReturnType<TradingDragHandler['getDragState']>; mergeId?: string } {
+    const orders = this.shownOrders(), drag = this.dragHandler.getDragState(), gesture = this.quantityGesture;
+    if (gesture) return { orders: gesture.preview(orders, this.config.orderMergeAllowed), drag, mergeId: gesture.destination(orders, this.config.orderMergeAllowed)?.id };
+    const source = drag?.sourceType === 'order' && drag.currentPrice !== drag.startPrice ? orders.find(o => o.id === drag.orderId) : undefined;
+    const destination = source && drag ? mergeDestination(source, drag.currentPrice, source.quantity, orders, viewport, this.config.orderMergeAllowed) : undefined;
+    return source && destination ? { orders: mergedPreview(orders, source, destination, source.quantity), drag: null, mergeId: destination.id } : { orders, drag };
+  }
+
   private renderInPlot(ctx: CanvasRenderingContext2D, viewport: ViewportState, theme: Theme): void {
     // The config's colours, with the chart's style keys over them.
     const config = tradingConfigFor(this.config, theme);
@@ -592,11 +622,12 @@ export class TradingManager {
     // Every line first, then every tag over them, laid out together so none
     // covers another. The tags laid out first keep the axis end: what is
     // being placed, then positions, then orders.
-    const drag = this.dragHandler.getDragState();
+    const { orders, drag, mergeId } = this.orderPreview(viewport);
+    this.mergePreviewId = mergeId;
+    this.mergeViewport = viewport;
     const positions = this.shownPositions();
     const gesture = this.quantityGesture;
-    const orders = gesture?.preview(this.shownOrders()) ?? this.shownOrders();
-    const orderConfig = gesture?.dragging ? { ...config, lineButtons: { ...config.lineButtons, cancel: false } } : config;
+    const orderConfig = gesture?.dragging || mergeId ? { ...config, lineButtons: { ...config.lineButtons, cancel: false } } : config;
     // Locked, a position offers no stop or target to drag out.
     const positionConfig = this.locked ? { ...config, lineButtons: { ...config.lineButtons, addStops: false } } : config;
     this.positionRenderer.renderLines(ctx, positions, this.currentPrice, viewport, config, drag);
@@ -607,7 +638,7 @@ export class TradingManager {
       ...this.bracket.tags(viewport, theme),
       ...this.orderDraft.tags(viewport, theme, this.currentPrice),
       ...this.positionRenderer.tags(positions, this.currentPrice, viewport, positionConfig, drag),
-      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable || o.quantitySplitDraggable ? { ...o, quantityEditable: false, quantitySplitDraggable: false } : o) : orders, viewport, orderConfig, drag, gesture && !gesture.dragging ? { orderId: gesture.orderId, quantity: gesture.quantity } : undefined),
+      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable || o.quantitySplitDraggable ? { ...o, quantityEditable: false, quantitySplitDraggable: false } : o) : orders, viewport, orderConfig, drag, gesture && !gesture.dragging ? { orderId: gesture.orderId, quantity: gesture.quantity } : undefined, mergeId),
     ];
     drawTags(ctx, tags, viewport, theme, this.buttons, this.tagBoxes, this.tagInset, this.drawnTags, config.tagSide);
   }
@@ -650,9 +681,10 @@ export class TradingManager {
   /** Every price the lines put on the axis, where their lines are. */
   private axisBadges(viewport: ViewportState, theme: Theme): AxisBadge[] {
     const config = tradingConfigFor(this.config, theme);
+    const preview = this.orderPreview(viewport);
     return [
       ...this.positionRenderer.axisBadges(this.shownPositions(), viewport, config, this.dragHandler.getDragState()),
-      ...this.orderRenderer.axisBadges(this.quantityGesture?.preview(this.shownOrders()) ?? this.shownOrders(), viewport, config, this.dragHandler.getDragState()),
+      ...this.orderRenderer.axisBadges(preview.orders, viewport, config, preview.drag),
       ...this.bracket.axisBadges(viewport, theme, this.config.pricePrecision),
       ...this.orderDraft.axisBadges(viewport, theme, this.config.pricePrecision),
     ];

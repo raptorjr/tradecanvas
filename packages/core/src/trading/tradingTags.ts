@@ -15,7 +15,7 @@ const CELL_PAD = 5;
 /** An icon in a button cell: the cell over φ. */
 const ICON_SIZE = 13;
 /** Tags this much nearer than their height share a row, and must not overlap. */
-const ROW = TAG_HEIGHT + 1;
+export const TAG_COLLISION_DISTANCE = TAG_HEIGHT + 1;
 
 /**
  * One cell of a tag on a trading line: a stamp in the line's colour (the
@@ -162,7 +162,7 @@ export function layoutTags(
   return items.map(({ y, width }) => {
     let x = plot.right - TAG_GAP - width;
     for (;;) {
-      const covered = placed.find((p) => Math.abs(p.y - y) < ROW && x < p.x1 && x + width > p.x0);
+      const covered = placed.find((p) => Math.abs(p.y - y) < TAG_COLLISION_DISTANCE && x < p.x1 && x + width > p.x0);
       if (!covered) break;
       x = covered.x0 - TAG_GAP - width;
     }
