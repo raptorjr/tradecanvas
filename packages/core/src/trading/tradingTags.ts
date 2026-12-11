@@ -44,6 +44,8 @@ export interface TradingTag {
   cells: readonly TagCell[];
   /** The line a press on it takes, as a press on the line itself would; none for a line that doesn't move. */
   grab?: TagGrab;
+  /** Active moving preview: drawn above static tags, not part of collision layout. */
+  floating?: boolean;
 }
 
 /** Where a tag was drawn. */
@@ -149,7 +151,7 @@ function tagTop(y: number): number {
  * another.
  */
 export function layoutTags(
-  items: readonly { y: number; width: number }[],
+  items: readonly { y: number; width: number; floating?: boolean }[],
   plot: { left: number; right: number },
   side: 'left' | 'right' = 'right',
 ): { x: number; fits: boolean }[] {
@@ -159,8 +161,9 @@ export function layoutTags(
     return layoutTags(items, { left: -plot.right, right: -plot.left }).map((p, i) => ({ x: -p.x - items[i].width, fits: p.fits }));
   }
   const placed: { x0: number; x1: number; y: number }[] = [];
-  return items.map(({ y, width }) => {
+  return items.map(({ y, width, floating }) => {
     let x = plot.right - TAG_GAP - width;
+    if (floating) return { x: Math.max(plot.left, x), fits: x >= plot.left };
     for (;;) {
       const covered = placed.find((p) => Math.abs(p.y - y) < TAG_COLLISION_DISTANCE && x < p.x1 && x + width > p.x0);
       if (!covered) break;
@@ -199,18 +202,18 @@ export function drawTags(
   const widths = fittedTags.map((tag) => tag.cells.map((cell) => cellWidth(ctx, cell, theme)));
   const sums = widths.map((w) => w.reduce((a, b) => a + b, 0));
   const places = layoutTags(
-    fittedTags.map((tag, i) => ({ y: tag.y, width: sums[i] })),
+    fittedTags.map((tag, i) => ({ y: tag.y, width: sums[i], floating: tag.floating })),
     { left: chartRect.x, right: chartRect.x + chartRect.width - rightInset },
     side,
   );
-  const order = tags.map((_, i) => i).sort((a, b) => Number(places[a].fits) - Number(places[b].fits));
+  const order = tags.map((_, i) => i).sort((a, b) => Number(!!tags[a].floating) - Number(!!tags[b].floating) || Number(places[a].fits) - Number(places[b].fits));
   for (const i of order) {
     const { x, fits } = places[i];
     const top = tagTop(fittedTags[i].y);
-    drawTag(ctx, fittedTags[i], x, top, widths[i], sums[i], theme, fits ? buttons : []);
+    drawTag(ctx, fittedTags[i], x, top, widths[i], sums[i], theme, fits && !tags[i].floating ? buttons : []);
     rects.push({ x, y: top, width: sums[i], height: TAG_HEIGHT });
     const grab = tags[i].grab;
-    if (!fits || !grab) continue;
+    if (!fits || !grab || tags[i].floating) continue;
     // Only what shows: the plot clips a tag on a line near its edge.
     const y0 = Math.max(top, chartRect.y);
     const y1 = Math.min(top + TAG_HEIGHT, chartRect.y + chartRect.height);

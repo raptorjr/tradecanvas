@@ -483,8 +483,8 @@ export class TradingManager {
       this.quantityGesture = null;
       this.armed = null;
       if (this.config.enabled && !this.hidden && !this.locked && gesture.matches(this.orders.find(o => o.id === gesture.orderId))) {
-        const destination = gesture.destination(this.orders, this.config.orderMergeAllowed);
-        const intent = destination?.id === shownMerge ? gesture.finish(pos, this.orders, this.config.orderMergeAllowed) : null;
+        const destination = gesture.destination(this.orders, this.config.orderMergeAllowed, this.config.orderMergeTickSize);
+        const intent = destination?.id === shownMerge ? gesture.finish(pos, this.orders, this.config.orderMergeAllowed, this.config.orderMergeTickSize) : null;
         if (intent) this.eventCallback?.('orderQuantityDrag', intent);
         else if (gesture.plainClick && action && pos) {
           const over = buttonAt(this.buttons, pos);
@@ -516,7 +516,7 @@ export class TradingManager {
     if (result) {
       if (result.sourceType === 'order') {
         const source = this.orders.find(o => o.id === result.id);
-        const destination = source && this.mergeViewport ? mergeDestination(source, result.newPrice, source.quantity, this.orders, this.mergeViewport, this.config.orderMergeAllowed) : undefined;
+        const destination = source && this.mergeViewport ? mergeDestination(source, result.newPrice, source.quantity, this.orders, this.mergeViewport, this.config.orderMergeAllowed, this.config.orderMergeTickSize) : undefined;
         // Never send a merge that was not displayed, or fall back to a raw
         // price after a displayed destination ceased being valid.
         if (destination?.id === shownMerge && (!source?.quantitySplitDraggable || pos && this.mergeViewport && inPlot(pos.y, this.mergeViewport) && pos.x >= this.mergeViewport.chartRect.x && pos.x <= this.mergeViewport.chartRect.x + this.mergeViewport.chartRect.width)) {
@@ -606,12 +606,18 @@ export class TradingManager {
     }
   }
 
-  private orderPreview(viewport: ViewportState): { orders: TradingOrder[]; drag: ReturnType<TradingDragHandler['getDragState']>; mergeId?: string } {
+  private orderPreview(viewport: ViewportState): { orders: TradingOrder[]; drag: ReturnType<TradingDragHandler['getDragState']>; mergeId?: string; floatingOrder?: TradingOrder } {
     const orders = this.shownOrders(), drag = this.dragHandler.getDragState(), gesture = this.quantityGesture;
-    if (gesture) return { orders: gesture.preview(orders, this.config.orderMergeAllowed), drag, mergeId: gesture.destination(orders, this.config.orderMergeAllowed)?.id };
+    if (gesture) {
+      const mergeId = gesture.destination(orders, this.config.orderMergeAllowed, this.config.orderMergeTickSize)?.id;
+      const preview = gesture.preview(orders, this.config.orderMergeAllowed, this.config.orderMergeTickSize);
+      const source = orders.find(o => o.id === gesture.orderId);
+      const floatingOrder = gesture.dragging && !mergeId ? preview.find(o => o.id === gesture.orderId && o.price !== source?.price) : undefined;
+      return { orders: preview, drag, mergeId, floatingOrder };
+    }
     const source = drag?.sourceType === 'order' && drag.currentPrice !== drag.startPrice ? orders.find(o => o.id === drag.orderId) : undefined;
-    const destination = source && drag ? mergeDestination(source, drag.currentPrice, source.quantity, orders, viewport, this.config.orderMergeAllowed) : undefined;
-    return source && destination ? { orders: mergedPreview(orders, source, destination, source.quantity), drag: null, mergeId: destination.id } : { orders, drag };
+    const destination = source && drag ? mergeDestination(source, drag.currentPrice, source.quantity, orders, viewport, this.config.orderMergeAllowed, this.config.orderMergeTickSize) : undefined;
+    return source && destination ? { orders: mergedPreview(orders, source, destination, source.quantity), drag: null, mergeId: destination.id } : { orders, drag, floatingOrder: source?.quantitySplitDraggable ? source : undefined };
   }
 
   private renderInPlot(ctx: CanvasRenderingContext2D, viewport: ViewportState, theme: Theme): void {
@@ -619,15 +625,16 @@ export class TradingManager {
     const config = tradingConfigFor(this.config, theme);
     if (config.fillMarks !== false && !this.hidden) renderFillMarks(ctx, this.fills, viewport, config);
 
-    // Every line first, then every tag over them, laid out together so none
-    // covers another. The tags laid out first keep the axis end: what is
+    // Static tags use the usual collision layout. An opted-in moving tag
+    // may temporarily overlap them, without displacing the destination.
+    // The tags laid out first keep the axis end: what is
     // being placed, then positions, then orders.
-    const { orders, drag, mergeId } = this.orderPreview(viewport);
+    const { orders, drag, mergeId, floatingOrder } = this.orderPreview(viewport);
     this.mergePreviewId = mergeId;
     this.mergeViewport = viewport;
     const positions = this.shownPositions();
     const gesture = this.quantityGesture;
-    const orderConfig = gesture?.dragging || mergeId ? { ...config, lineButtons: { ...config.lineButtons, cancel: false } } : config;
+    const orderConfig = gesture?.dragging || mergeId || floatingOrder ? { ...config, lineButtons: { ...config.lineButtons, cancel: false } } : config;
     // Locked, a position offers no stop or target to drag out.
     const positionConfig = this.locked ? { ...config, lineButtons: { ...config.lineButtons, addStops: false } } : config;
     this.positionRenderer.renderLines(ctx, positions, this.currentPrice, viewport, config, drag);
@@ -638,7 +645,7 @@ export class TradingManager {
       ...this.bracket.tags(viewport, theme),
       ...this.orderDraft.tags(viewport, theme, this.currentPrice),
       ...this.positionRenderer.tags(positions, this.currentPrice, viewport, positionConfig, drag),
-      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable || o.quantitySplitDraggable ? { ...o, quantityEditable: false, quantitySplitDraggable: false } : o) : orders, viewport, orderConfig, drag, gesture && !gesture.dragging ? { orderId: gesture.orderId, quantity: gesture.quantity } : undefined, mergeId),
+      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable || o.quantitySplitDraggable ? { ...o, quantityEditable: false, quantitySplitDraggable: false } : o) : orders, viewport, orderConfig, drag, gesture && !gesture.dragging ? { orderId: gesture.orderId, quantity: gesture.quantity } : undefined, mergeId, floatingOrder),
     ];
     drawTags(ctx, tags, viewport, theme, this.buttons, this.tagBoxes, this.tagInset, this.drawnTags, config.tagSide);
   }

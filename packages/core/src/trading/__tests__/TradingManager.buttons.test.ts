@@ -484,12 +484,12 @@ describe('native merge preview and drop share the exact destination', () => {
   const source = { id: 'source', side: 'sell' as const, type: 'limit' as const, price: 80, quantity: 2, quantitySplitDraggable: true };
   const destination = { ...source, id: 'dest', price: 40, quantity: 1 };
   const render = () => manager.render(recordingCtx().ctx, unitViewport, theme);
-  const setup = () => { manager.setPositions([]); manager.setOrders([source, destination]); render(); };
+  const setup = () => { manager.setConfig({ orderMergeTickSize: 1 }); manager.setPositions([]); manager.setOrders([source, destination]); render(); };
   it('shows the combined quantity and emits the exact destination price for a split', () => {
     setup();
     const at = buttonCentre('editOrderQuantity', { orderId: 'source' });
     manager.onPointerDown(at, unitViewport);
-    const end = { x: at.x, y: at.y + 30 };
+    const end = { x: at.x, y: at.y + 38 };
     manager.onPointerMove(end, unitViewport);
     const drawn = recordingCtx(); manager.render(drawn.ctx, unitViewport, theme);
     expect(drawn.texts).toContain('Merge · Sell limit');
@@ -500,7 +500,7 @@ describe('native merge preview and drop share the exact destination', () => {
     expect(manager.getOrders()).toEqual([source, destination]);
   });
   it('normal drag merges the entire quantity and shows one combined preview', () => {
-    setup(); const at = { x: 400, y: 20 }, end = { x: 400, y: 50 };
+    setup(); const at = { x: 400, y: 20 }, end = { x: 400, y: 58 };
     manager.onPointerDown(at, unitViewport); manager.onPointerMove(end, unitViewport);
     const drawn = recordingCtx(); manager.render(drawn.ctx, unitViewport, theme);
     expect(drawn.texts).toContain('Merge · Sell limit'); expect(drawn.texts).toContain('3');
@@ -509,7 +509,7 @@ describe('native merge preview and drop share the exact destination', () => {
   });
   it('a host-vetoed destination has no merge cue, and a changed book cancels a shown merge', () => {
     setup(); manager.setConfig({ orderMergeAllowed: () => false });
-    const at = buttonCentre('editOrderQuantity', { orderId: 'source' }), end = { x: at.x, y: at.y + 30 };
+    const at = buttonCentre('editOrderQuantity', { orderId: 'source' }), end = { x: at.x, y: at.y + 38 };
     manager.onPointerDown(at, unitViewport); manager.onPointerMove(end, unitViewport);
     const denied = recordingCtx(); manager.render(denied.ctx, unitViewport, theme);
     expect(denied.texts).not.toContain('Merge · Sell limit'); manager.cancelPointer();
@@ -520,5 +520,42 @@ describe('native merge preview and drop share the exact destination', () => {
     expect(shown.texts).toContain('Merge · Sell limit');
     manager.setOrders([source, { ...destination, price: 41 }]); manager.onPointerUp(end);
     expect(events).toEqual([]);
+  });
+});
+
+describe('two-tick merge magnet and temporary overlap', () => {
+  const source = { id: 'source', side: 'sell' as const, type: 'limit' as const, price: 80, quantity: 2, quantitySplitDraggable: true };
+  const dest = { ...source, id: 'dest', price: 40, quantity: 1 };
+  const setup = () => { manager.setConfig({ orderMergeTickSize: 1, tagSide: 'left' }); manager.setPositions([]); manager.setOrders([source, dest]); manager.render(recordingCtx().ctx, unitViewport, theme); };
+  it('lets a split overlap without jumping or moving the stationary label, then separates labels on release', () => {
+    setup();
+    const at = buttonCentre('editOrderQuantity', { orderId: 'source' });
+    manager.onPointerDown(at, unitViewport);
+    const end = { x: at.x, y: at.y + 37 }; // price 43, three ticks away
+    manager.onPointerMove(end, unitViewport);
+    const drawn = recordingCtx(); manager.render(drawn.ctx, unitViewport, theme);
+    expect(drawn.texts).not.toContain('Merge · Sell limit');
+    const near = manager.tagRects().filter(rect => rect.y > 40);
+    expect(near).toHaveLength(2);
+    expect(near[0].x).toBe(near[1].x);
+    manager.onPointerUp(end);
+    expect(events).toEqual([{ event: 'orderQuantityDrag', data: { orderId: 'source', quantity: 2, moveQuantity: 1, previousPrice: 80, newPrice: expect.closeTo(43) } }]);
+    manager.setOrders([{ ...source, quantity: 1 }, dest, { ...source, id: 'split', price: 43, quantity: 1 }]);
+    manager.render(recordingCtx().ctx, unitViewport, theme);
+    const settled = manager.tagRects().filter(rect => rect.y > 40);
+    expect(settled).toHaveLength(2);
+    expect(settled[0].x).not.toBe(settled[1].x);
+  });
+  it('normal drag snaps at two ticks from either direction, but not at three', () => {
+    for (const price of [42, 38, 43, 37]) {
+      setup(); events.length = 0;
+      const at = { x: 400, y: 20 }, end = { x: 400, y: 100 - price };
+      manager.onPointerDown(at, unitViewport); manager.onPointerMove(end, unitViewport);
+      const drawn = recordingCtx(); manager.render(drawn.ctx, unitViewport, theme);
+      const merge = Math.abs(price - 40) === 2;
+      expect(drawn.texts.includes('Merge · Sell limit')).toBe(merge);
+      manager.onPointerUp(end);
+      expect(events).toEqual([{ event: 'orderModify', data: { orderId: 'source', previousPrice: 80, newPrice: expect.closeTo(merge ? 40 : price) } }]);
+    }
   });
 });

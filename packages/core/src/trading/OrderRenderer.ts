@@ -96,7 +96,7 @@ export class OrderRenderer {
    * Each order's tag: its quantity, its side and kind, and a × that cancels
    * it; a tag on its stop and its target saying what they would make.
    */
-  tags(orders: TradingOrder[], viewport: ViewportState, config: TradingConfig, dragState: DragState | null, selection?: { orderId: string; quantity: number }, mergeId?: string): TradingTag[] {
+  tags(orders: TradingOrder[], viewport: ViewportState, config: TradingConfig, dragState: DragState | null, selection?: { orderId: string; quantity: number }, mergeId?: string, floatingOrder?: TradingOrder): TradingTag[] {
     const colors = colorsOf(config);
     const tags: TradingTag[] = [];
     for (const order of orders) {
@@ -118,8 +118,9 @@ export class OrderRenderer {
         if (config.lineButtons?.cancel !== false && !isDragged(order, dragState)) {
           cells.push({ kind: 'button', icon: UI_ICONS.x, action: { type: 'cancelOrder', orderId: order.id } });
         }
-        const grab = order.draggable === false ? undefined : { kind: 'order' as const, orderId: order.id };
-        tags.push({ y, color: orderColor(order, price, config, colors), cells, grab });
+        const floating = order === floatingOrder;
+        const grab = order.draggable === false || floating ? undefined : { kind: 'order' as const, orderId: order.id };
+        tags.push({ y, color: orderColor(order, price, config, colors), cells, grab, ...(floating ? { floating: true } : {}) });
       }
       for (const which of ['stopLoss', 'takeProfit'] as const) {
         const stop = order[which];

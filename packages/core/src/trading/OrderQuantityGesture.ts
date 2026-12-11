@@ -55,16 +55,16 @@ export class OrderQuantityGesture {
     this.price = yToPrice(clampToPlot(pos.y + this.offset, viewport), viewport);
   }
 
-  destination(orders: TradingOrder[], allowed?: MergeAllowed): TradingOrder | undefined {
-    return this.moved ? mergeDestination(this.source, this.price, this.quantity, orders, this.viewport, allowed) : undefined;
+  destination(orders: TradingOrder[], allowed?: MergeAllowed, tickSize?: number): TradingOrder | undefined {
+    return this.moved ? mergeDestination(this.source, this.price, this.quantity, orders, this.viewport, allowed, tickSize) : undefined;
   }
 
   // Copies share the source ID only in the renderer; no preview controls
   // are enabled. The host's actual order book stays intact.
-  preview(orders: TradingOrder[], allowed?: MergeAllowed): TradingOrder[] {
+  preview(orders: TradingOrder[], allowed?: MergeAllowed, tickSize?: number): TradingOrder[] {
     if (!this.moved) return orders;
     const selected = this.quantity;
-    const destination = this.destination(orders, allowed);
+    const destination = this.destination(orders, allowed, tickSize);
     if (destination) return mergedPreview(orders, this.source, destination, selected);
     return orders.flatMap(order => {
       if (order.id !== this.source.id) return [order];
@@ -76,12 +76,12 @@ export class OrderQuantityGesture {
     });
   }
 
-  finish(pos: Point | undefined, orders: TradingOrder[], allowed?: MergeAllowed): OrderQuantityDragPayload | null {
+  finish(pos: Point | undefined, orders: TradingOrder[], allowed?: MergeAllowed, tickSize?: number): OrderQuantityDragPayload | null {
     if (!this.moved || !pos) return null;
     const { chartRect: r } = this.viewport;
     if (pos.x < r.x || pos.x > r.x + r.width || pos.y < r.y || pos.y > r.y + r.height) return null;
     // Release uses the last pointer-move preview, not a different rounded price.
-    const price = this.destination(orders, allowed)?.price ?? this.price;
+    const price = this.destination(orders, allowed, tickSize)?.price ?? this.price;
     if (!Number.isFinite(price) || price === this.source.price) return null;
     return { orderId: this.source.id, quantity: this.source.quantity, moveQuantity: this.quantity, previousPrice: this.source.price, newPrice: price };
   }
