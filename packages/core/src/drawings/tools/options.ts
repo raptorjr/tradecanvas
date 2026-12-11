@@ -61,7 +61,8 @@ export const LEVEL_EXTEND_OPTIONS: DrawingOptionDefs = {
 
 /** A level line's price on the plot, shown unless turned off. */
 export const SHOW_PRICE_OPTION: DrawingOptionDefs = {
-  showPrice: { kind: 'boolean', label: 'Show price', default: true },
+  showPrice: { kind: 'boolean', label: 'Show price on line', default: true },
+  showPriceOnAxis: { kind: 'boolean', label: 'Show price on axis', default: true, savedDefault: true, savedBooleanFrom: 'showPrice' },
 };
 
 /** A Fibonacci tool's dashed line through its points, and all its levels in the drawing's colour. */

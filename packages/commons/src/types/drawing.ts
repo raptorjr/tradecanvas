@@ -124,6 +124,8 @@ export interface DrawingOptionHistory {
   savedDefault?: boolean | number | string;
   /** A boolean's earlier key, which meant the opposite: a value given under it comes in turned round. */
   invertedAlias?: string;
+  /** Earlier boolean key that controlled both features; migrate only when the new key is absent. */
+  savedBooleanFrom?: string;
 }
 
 /** A setting a drawing tool offers beyond the shared style, with its default. */

@@ -275,3 +275,18 @@ describe('a legend row under a finger', () => {
     expect(open.classList.contains('tcw-ind-legend-row--open')).toBe(true);
   });
 });
+
+ it('keeps a restored collapse choice through delayed rows and a temporary empty list', () => {
+    const overlay = { left: 0, top: 0 };
+    const toggle = host.querySelector<HTMLButtonElement>('.tcw-ind-legend-toggle')!;
+    legend.setCollapsed(true);
+    legend.update([row('A', ['1']), row('B', ['2'])], overlay);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    legend.update([], overlay);
+    expect(legend.isCollapsed()).toBe(true);
+    legend.update([row('A', ['1']), row('B', ['2']), row('C', ['3'])], overlay);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    expect(legend.isCollapsed()).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });

@@ -67,3 +67,17 @@ describe('the trading tags', () => {
     expect(formatPositionLabel('{pnlSign}{pnl}', ctx)).toBe('+1,234.50');
   });
 });
+
+it('uses a host display-only order color for line, tag and axis without changing order identity', () => {
+  const {ctx, calls}=recordingCtx();
+  const order={id:'exit',side:'buy' as const,type:'stop' as const,price:72_100,quantity:2,draggable:false};
+  const renderer=new OrderRenderer();
+  const config={...DEFAULT_TRADING_CONFIG,orderColor:()=> '#a12345'};
+  renderer.renderLines(ctx,[order],near72k,config,null);
+  expect(ctx.strokeStyle).toBe('#a12345');
+  expect(renderer.tags([order],near72k,config,null)[0].color).toBe('#a12345');
+  expect(renderer.axisBadges([order],near72k,config,null)[0].color).toBe('#a12345');
+  expect(renderer.axisBadges([order],near72k,DEFAULT_TRADING_CONFIG,null)[0].color).toBe(DEFAULT_TRADING_CONFIG.orderColors?.buy);
+  expect(order.side).toBe('buy');
+  expect(order.draggable).toBe(false);
+});

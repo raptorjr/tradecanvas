@@ -1,5 +1,33 @@
 ## Unreleased
 
+- Optional host-owned quantity split dragging with numeric selection and a non-mutating preview on working order tags.
+
+- Opt-in working-order quantity-tag click intent for host-owned editors; preserves price dragging and execution adapter boundaries.
+
+- A folded indicator pane no longer reserves width for value-axis tags it does not display.
+
+- Indicator legend and Data Window readouts for price overlays and price-distance studies such as ATR follow the market's price precision, independent of their pane placement. Dimensionless studies and volume retain their own formatting.
+
+- Matching-symbol crosshair price lines and price labels remain visible when the synchronized time is outside the recipient chart's horizontal viewport. Each axis is clipped independently.
+
+- Host chart grids can optionally synchronize absolute crosshair prices across matching symbols, independently of zoom and timeframe. Time-only synchronization remains the default; different symbols share time only.
+
+- Docked drawing selection toolbars can slide horizontally within the unused toolbar gap. The remembered relative position adapts to changes in available width; dragging beyond either edge stays docked and cannot cover existing controls.
+
+- In grids with shared drawing controls and toolbar, show the active chart's drawing selection actions only once. Drag the grip into unused space in the shared toolbar to dock; drag out or double-click the grip to return to floating placement. Remember placement locally and fall back to a floating toolbar when space is tight.
+
+- Separate favourite and ordinary symbols with a subtle divider only when both groups are visible. Keep current ATR in its legend and append the historical crosshair reading in parentheses. Confirmed drawing appearance edits now remember the changed fields for future drawings of the same tool, shared across panes, without changing other existing drawings or copying text and coordinates.
+
+- Hosts can provide a stable favourite identity and asynchronous preference load/save through ChartWidget.setSymbolFavoriteHost; static symbol selection still picks exact tickers. Host-owned preferences do not fall back to another browser profile's local favourites.
+
+- Static symbol search lists starred favourites first, alphabetically, with a separate star action and browser-local persistence across chart panes. The remaining symbols retain catalogue order.
+
+- Chart grids can share confirmed chart settings and theme-specific appearance changes across panes and browser sessions. Shared drawing controls remember the drawing palette. The price-axis overlap switch now applies to overlay indicator value tags.
+
+- Chart, indicator and drawing color controls share a compact swatch palette with custom colors and opacity. Price-pane overlay indicators can read the measured legend extent to keep their labels clear of chart information.
+
+- Editing an existing drawing's appearance now synchronizes its style across same-symbol charts and persists the change. A separate lower-right return-to-latest-bar button appears when the newest displayed bar is offscreen, preserving zoom when clicked.
+
 - Custom indicators can supply a direct, compact-volume legend readout; hosts can apply shared indicator preferences without changing local layout and listen for confirmed settings edits.
 
 - Custom indicators can request the optimized native OHLCV volume band, including its Canvas 2D/WebGL appearance and reserved price-pane space. An independent-scale overlay does not stretch either price axis.

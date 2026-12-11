@@ -55,6 +55,10 @@ export class IndicatorEngine {
   /** The theme the chart draws with: what `render` is given, and what a descriptor's `defaultStyle` is read for. */
   private theme: Theme = DARK_THEME;
   private displayTimeZone: string | number | null = null;
+  private readLegendBottom: (() => number) | undefined;
+
+  /** Read the live top-of-plot information extent at render time. */
+  setLegendBottomReader(read: () => number): void { this.readLegendBottom = read; }
 
   /** The chart's displayed clock, distinct from exchange-based calculations. */
   setDisplayTimeZone(zone: string | number | null): void { this.displayTimeZone = zone; }
@@ -514,7 +518,7 @@ export class IndicatorEngine {
       if (!output || !isShown(instance)) continue;
       if (instance.plugin.descriptor.placement !== 'overlay' || instance.config.pane) continue;
       const vp = instance.config.scale === 'left' ? leftViewport ?? viewport : viewport;
-      draws.push((ctx) => instance.plugin.render(ctx, output, vp, instance.style, { theme: this.theme, displayTimeZone: this.displayTimeZone }));
+      draws.push((ctx) => instance.plugin.render(ctx, output, vp, instance.style, { theme: this.theme, displayTimeZone: this.displayTimeZone, legendBottom: this.readLegendBottom?.() }));
     }
     return draws;
   }
