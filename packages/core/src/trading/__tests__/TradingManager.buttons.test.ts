@@ -483,6 +483,7 @@ describe('TradingManager: host-owned quantity split gesture', () => {
 describe('native merge preview and drop share the exact destination', () => {
   const source = { id: 'source', side: 'sell' as const, type: 'limit' as const, price: 80, quantity: 2, quantitySplitDraggable: true };
   const destination = { ...source, id: 'dest', price: 40, quantity: 1 };
+  const render = () => manager.render(recordingCtx().ctx, unitViewport, theme);
   const setup = () => { manager.setPositions([]); manager.setOrders([source, destination]); render(); };
   it('shows the combined quantity and emits the exact destination price for a split', () => {
     setup();
