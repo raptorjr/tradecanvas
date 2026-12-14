@@ -141,6 +141,9 @@ export interface ChartWidgetOptions {
    */
   alertNotifications?: import('./AlertNotifier.js').AlertNotifyOptions;
 
+  /** Override the toolbar bell with a host-owned notification UI. Other native alert entry points remain governed by the widget feature switches. */
+  onAlertsToolbarClick?: (widget: ChartWidget) => void;
+
   /**
    * Object-tree panel — a layers button in the toolbar that opens a manager
    * listing active indicators and drawings, with per-item show/hide, lock, and

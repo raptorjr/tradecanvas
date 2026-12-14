@@ -331,3 +331,13 @@ describe('host-managed status', () => {
     expect(host.querySelector('.tcw-status-dot')?.classList.contains('tcw-connected')).toBe(false);
   });
 });
+
+describe('host alerts toolbar override', () => {
+  it('routes the existing bell to the host without opening the native panel', () => {
+    const onAlertsToolbarClick = vi.fn();
+    widget = new ChartWidget(host, { symbol: 'AAA', watchlist: false, onAlertsToolbarClick });
+    role('alerts')!.click();
+    expect(onAlertsToolbarClick).toHaveBeenCalledExactlyOnceWith(widget);
+    expect(pressed('alerts')).toBe('false');
+  });
+});

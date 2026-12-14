@@ -189,6 +189,8 @@ chart.removeAll('indicators'); // or 'drawings', or 'all': everything of that ki
 
 ## Drawings, alerts and orders
 
+To use a host-managed notification list, pass `onAlertsToolbarClick: (widget) => ...` to `ChartWidget`; it replaces only the native toolbar bell action and receives the exact widget, so `widget.getTimeframe()` and `widget.getChart()` identify the selected chart. Use the existing feature switches for other native alert actions.
+
 ```ts
 import type { Chart } from '@tradecanvas/chart';
 
