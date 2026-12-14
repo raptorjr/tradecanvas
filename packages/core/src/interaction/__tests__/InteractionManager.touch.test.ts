@@ -56,15 +56,17 @@ const up = (x: number, y = 100) => touch('touchend', [], [[x, y]]);
 const tap = (x: number, y = 100) => { down(x, y); up(x, y); };
 
 /** A drawing manager that takes presses where `takes` says, and records what it was told. */
-function drawings(takes: (pos: Point) => boolean = () => false, opts: { tool?: string; eraser?: boolean } = {}) {
+function drawings(takes: (pos: Point) => boolean = () => false, opts: { tool?: string; eraser?: boolean; activeOnly?: boolean } = {}) {
   const calls: string[] = [];
+  let active = false;
   const dm = {
     onPointerDown: (pos: Point, _vp: ViewportState, reach?: { line: number; handle: number }) => {
       calls.push(`down ${pos.x} reach ${reach?.line ?? 'mouse'}`);
-      return takes(pos);
+      active = takes(pos);
+      return active;
     },
-    onPointerMove: (pos: Point) => { calls.push(`move ${pos.x}`); return takes(pos); },
-    onPointerUp: () => { calls.push('up'); return false; },
+    onPointerMove: (pos: Point) => { calls.push(`move ${pos.x}`); return opts.activeOnly ? active : takes(pos); },
+    onPointerUp: () => { calls.push('up'); active = false; return false; },
     placeAt: (pos: Point) => { calls.push(`place ${pos.x}`); return true; },
     isDragging: () => false,
     setModifiers: () => {},
@@ -409,7 +411,7 @@ describe('InteractionManager — touch details', () => {
 
 describe('InteractionManager — opt-in touch hold to move drawings', () => {
   it('quick swipe from a drawing pans without grabbing, even if held later in that gesture', () => {
-    const calls = drawings(pos => pos.x >= 100);
+    const calls = drawings(pos => pos.x >= 100, {activeOnly:true});
     im.setTouchDrawingHold(true);
     im.attach();
     down(120); drag(140); vi.advanceTimersByTime(700); drag(170); up(170);

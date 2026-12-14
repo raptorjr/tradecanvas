@@ -1064,6 +1064,9 @@ export class InteractionManager {
           this.pressForClick = false;
           this.panHandler?.onPointerDown(this.touchStartPos);
         }
+        // Finger jitter during an armed hold must not edit the drawing or
+        // turn a stationary menu gesture into a tiny move.
+        if (heldDrawing && !this.downMoved && Math.hypot(pos.x - this.touchStartPos.x, pos.y - this.touchStartPos.y) <= TOUCH_SLOP_PX) return;
         // Cancel long-press if the finger drifts past the slop threshold.
         if (this.longPressTimer && Math.hypot(pos.x - this.touchStartPos.x, pos.y - this.touchStartPos.y) > TOUCH_SLOP_PX) {
           this.clearLongPress();
