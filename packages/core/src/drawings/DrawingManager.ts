@@ -842,15 +842,17 @@ export class DrawingManager {
     if (this.state === 'moving' || this.state === 'resizing') {
       // Record undo for the completed move/resize — not for a press that
       // only selected the drawing without moving it.
-      const moved = this.drag.end();
+      const moved = this.drag.end().filter(({ before, drawing }) =>
+        !(sameAnchors(drawing.anchors, before.anchors) && sameOptions(drawing.options, before.options)));
       this.batchUndo(() => {
         for (const { before, drawing } of moved) {
-          if (!(sameAnchors(drawing.anchors, before.anchors) && sameOptions(drawing.options, before.options))) {
-            this.record({ type: 'drawingModify', before, after: cloneDrawing(drawing) });
-          }
+          this.record({ type: 'drawingModify', before, after: cloneDrawing(drawing) });
         }
       });
       this.state = 'selected';
+      // Match edits, nudges and undo/redo: notify consumers only when
+      // the final drag commits, not for transient pointer movement.
+      for (const { drawing } of moved) this.eventCallback?.('drawingUpdate', { id: drawing.id });
       // The handle in hand goes back to a ring.
       this.requestRender?.();
       return true;

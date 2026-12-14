@@ -180,6 +180,23 @@ describe('DrawingManager — pressing a drawing grabs it', () => {
     expect(manager.getDrawings()[0].anchors.map((a) => a.price)).toEqual([60, 60]);
   });
 
+  it('emits one committed update with the final coordinates, never during the drag or an unchanged click', () => {
+    manager.setDrawings([line()]);
+    const updates: { id: string; prices: number[] }[] = [];
+    manager.setEventCallback((event, data) => {
+      if (event === 'drawingUpdate') updates.push({ id: (data as { id: string }).id, prices: manager.getDrawings()[0].anchors.map(a => a.price) });
+    });
+    manager.onPointerDown({ x: 105, y: 50 }, unitViewport);
+    manager.onPointerMove({ x: 105, y: 45 }, unitViewport);
+    manager.onPointerMove({ x: 105, y: 40 }, unitViewport);
+    expect(updates).toEqual([]);
+    manager.onPointerUp();
+    expect(updates).toEqual([{ id: 'L', prices: [60, 60] }]);
+    manager.onPointerDown({ x: 105, y: 40 }, unitViewport);
+    manager.onPointerUp();
+    expect(updates).toHaveLength(1);
+  });
+
   it('lets a press on a locked drawing pan the chart instead', () => {
     manager.setDrawings([{ ...line(), locked: true }]);
     expect(manager.onPointerDown({ x: 105, y: 50 }, unitViewport)).toBe(false);
