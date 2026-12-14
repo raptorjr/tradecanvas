@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Overlay indicators can use the free space beside the folded indicator legend while keeping expanded rows and drawing-label clearance intact.
+
 - Short ATR readings stay visible when the complete value fits, including after a pointer leaves.
 
 - ATR chart legends show the reading without repeating the calculation period; settings retain the period.

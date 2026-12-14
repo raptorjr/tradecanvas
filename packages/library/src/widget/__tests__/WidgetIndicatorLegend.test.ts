@@ -312,3 +312,24 @@ it('pane readouts receive stable measured room even before pointer hover', () =>
   expect(el.style.width).toBe('');
   expect(valuesOf('ATR 14').textContent).toBe('5.8');
 });
+
+describe('actual folded overlay footprint', () => {
+  it('reports the small toggle only while two or more overlay rows are folded', () => {
+    const sizes: ({ width: number; height: number; folded?: boolean } | null)[] = [];
+    const view = new WidgetIndicatorLegend(host, {
+      onToggleVisible: () => {}, onSettings: () => {}, onRemove: () => {}, onStackResize: size => sizes.push(size),
+    }, LABELS);
+    const stack = host.querySelectorAll<HTMLElement>('.tcw-ind-legend')[1];
+    Object.defineProperty(stack, 'offsetWidth', { configurable: true, value: 40 });
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, value: 28 });
+    view.update([row('EMA', ['1']), row('Sessions', [])], { left: 4, top: 40 });
+    view.setCollapsed(true);
+    expect(sizes.at(-1)).toEqual({ width: 40, height: 28, folded: true });
+    view.setCollapsed(false);
+    expect(sizes.at(-1)).toEqual({ width: 40, height: 28 });
+    view.setCollapsed(true);
+    view.update([row('Sessions', [])], { left: 4, top: 40 });
+    expect(sizes.at(-1)).toEqual({ width: 40, height: 28 });
+    view.destroy();
+  });
+});

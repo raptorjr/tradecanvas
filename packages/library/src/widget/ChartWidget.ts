@@ -1034,7 +1034,7 @@ export class ChartWidget {
         for (const listener of this.legendCollapseListeners) listener();
       },
       // From the plot's left edge and the legend's foot, as the stack is placed: the drawings' labels keep clear of it.
-      onStackResize: (size) => this.chart.setLegendStack?.(size ? { width: legendRowInset(this.chart) + size.width, height: STACK_GAP + size.height } : null),
+      onStackResize: (size) => this.chart.setLegendStack?.(size ? { width: legendRowInset(this.chart) + size.width, height: STACK_GAP + size.height, folded: size.folded } : null),
     }, {
       show: this.t('legend.show'),
       hide: this.t('legend.hide'),

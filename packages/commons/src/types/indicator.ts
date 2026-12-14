@@ -400,4 +400,6 @@ export interface IndicatorRenderContext {
   displayTimeZone?: string | number | null;
   /** Bottom of the chart legend and stacked indicator rows in plot coordinates (CSS pixels). */
   legendBottom?: number;
+  /** Bounds of the folded indicator toggle, when the overlay list is actually collapsed (CSS pixels). */
+  foldedLegend?: { right: number; top: number };
 }

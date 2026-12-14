@@ -56,7 +56,7 @@ export interface IndicatorLegendCallbacks {
   /** A pane's button: move it, fold it, maximise it. */
   onPaneAction?: (instanceId: string, action: PaneAction) => void;
   /** The stack under the OHLCV legend laid out at a new size (its border box), or `null` with nothing in it. */
-  onStackResize?: (size: { width: number; height: number } | null) => void;
+  onStackResize?: (size: { width: number; height: number; folded?: boolean } | null) => void;
   onCollapsedChange?: (collapsed: boolean) => void;
 }
 
@@ -237,7 +237,8 @@ export class WidgetIndicatorLegend {
   private reportStackSize(): void {
     const width = this.stack.offsetWidth;
     const height = this.stack.offsetHeight;
-    this.callbacks.onStackResize?.(width > 0 && height > 0 ? { width, height } : null);
+    const folded = this.stack.classList.contains('tcw-ind-legend--collapsed');
+    this.callbacks.onStackResize?.(width > 0 && height > 0 ? { width, height, ...(folded ? { folded } : {}) } : null);
   }
 
   /** Each pane's buttons at its top right: move up, move down, fold, maximise. */
@@ -481,17 +482,22 @@ export class WidgetIndicatorLegend {
     // Temporary empty/single-row stacks do not erase the user's choice.
     const folded = shown && this.collapsed;
     if (folded && this.openRow?.el.parentElement === this.stack) this.setOpenRow(null);
+    const foldChanged = this.stack.classList.contains('tcw-ind-legend--collapsed') !== folded;
     this.stack.classList.toggle('tcw-ind-legend--collapsed', folded);
     const key = `${shown}|${this.collapsed}|${count}`;
     if (key === this.toggleKey) return;
     this.toggleKey = key;
     this.toggle.hidden = !shown;
-    if (!shown) return;
+    if (!shown) {
+      if (foldChanged) this.reportStackSize();
+      return;
+    }
     const label = this.collapsed ? this.labels.expand : this.labels.collapse;
     setLabel(this.toggle, label, this.collapsed ? `(${count})` : undefined);
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed));
     const icon = createIcon(this.collapsed ? 'chevronDown' : 'chevronUp', 12);
     this.toggle.innerHTML = this.collapsed ? `${icon}<span>${count}</span>` : icon;
+    if (foldChanged) this.reportStackSize();
   }
 }
 

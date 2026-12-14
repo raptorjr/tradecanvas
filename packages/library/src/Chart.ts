@@ -265,7 +265,7 @@ export class Chart {
   private lastEmittedBarWidth: number | null = null;
   private chartLegend: ChartLegend;
   /** What a host lays under the legend (`setLegendStack`), for drawing labels to keep clear of. */
-  private legendStack: { width: number; height: number } | null = null;
+  private legendStack: { width: number; height: number; folded: boolean } | null = null;
   private watermark: Watermark;
   private barCountdown: BarCountdown;
   /**
@@ -738,6 +738,9 @@ export class Chart {
     // Chart legend (OHLCV overlay)
     this.chartLegend = new ChartLegend();
     this.indicatorEngine.setLegendBottomReader(() => this.getLegendBottom() + (this.legendStack?.height ?? 0));
+    this.indicatorEngine.setFoldedLegendReader(() => this.legendStack?.folded ? {
+      right: this.getPlotRect().x + this.legendStack.width, top: this.getLegendBottom(),
+    } : undefined);
     this.chartLegend.setChartType(this.options.chartType);
     this.chartLegend.setLocale(this.numberLocale);
     this.chartLegend.setSpacing(legendSpacing(spacing));
@@ -2360,10 +2363,10 @@ export class Chart {
    * `getLegendBottom()` down, in CSS px: drawing labels keep clear of it as
    * they keep clear of the legend. `null` when nothing is there.
    */
-  setLegendStack(size: { width: number; height: number } | null): void {
-    const next = size && size.width > 0 && size.height > 0 ? { width: size.width, height: size.height } : null;
+  setLegendStack(size: { width: number; height: number; folded?: boolean } | null): void {
+    const next = size && size.width > 0 && size.height > 0 ? { width: size.width, height: size.height, folded: size.folded === true } : null;
     const same = next === this.legendStack
-      || (next !== null && this.legendStack !== null && next.width === this.legendStack.width && next.height === this.legendStack.height);
+      || (next !== null && this.legendStack !== null && next.width === this.legendStack.width && next.height === this.legendStack.height && next.folded === this.legendStack.folded);
     if (same) return;
     this.legendStack = next;
     this.engine.requestRender();
@@ -2376,7 +2379,7 @@ export class Chart {
     const boxes: { x: number; y: number; width: number; height: number }[] = [];
     const width = this.features.legend ? this.chartLegend.getWidth() : 0;
     if (width > 0 && bottom > plot.y) boxes.push({ x: plot.x, y: plot.y, width, height: bottom - plot.y });
-    if (this.legendStack) boxes.push({ x: plot.x, y: bottom, ...this.legendStack });
+    if (this.legendStack) boxes.push({ x: plot.x, y: bottom, width: this.legendStack.width, height: this.legendStack.height });
     return boxes;
   }
 
