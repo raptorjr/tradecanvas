@@ -338,7 +338,8 @@ describe('host alerts toolbar override', () => {
     widget = new ChartWidget(host, { symbol: 'AAA', watchlist: false, features: { alerts: false }, onAlertsToolbarClick });
     expect(role('alerts')!.getAttribute('data-tcw-part')).toBe('toolbar.alerts');
     role('alerts')!.click();
-    expect(onAlertsToolbarClick).toHaveBeenCalledExactlyOnceWith(widget);
+    expect(onAlertsToolbarClick).toHaveBeenCalledTimes(1);
+    expect(onAlertsToolbarClick).toHaveBeenCalledWith(widget);
     expect(pressed('alerts')).toBe('false');
   });
 });
