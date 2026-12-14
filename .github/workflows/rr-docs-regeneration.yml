@@ -1,0 +1,30 @@
+name: RR Metrics generated docs check
+on:
+  push:
+    branches: [rrmetrics-docs-regeneration-20261214]
+permissions:
+  contents: read
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm docs:gen
+      - name: Generated patch
+        run: |
+          git diff --no-color --no-ext-diff --binary > /tmp/generated.patch
+          sha256sum /tmp/generated.patch
+          echo 'RR_DOCS_PATCH_BEGIN'
+          base64 -w 120 /tmp/generated.patch
+          echo 'RR_DOCS_PATCH_END'
+      - run: pnpm docs:check
