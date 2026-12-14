@@ -72,6 +72,7 @@ function drawings(takes: (pos: Point) => boolean = () => false, opts: { tool?: s
     takeBackPoint: () => { calls.push('take back'); return true; },
     getActiveTool: () => opts.tool ?? null,
     hoverCursorAt: () => null,
+    drawingPressTargetAt: (pos: Point) => takes(pos) ? 'd1' : null,
     drawingAt: (pos: Point, _vp: ViewportState, tolerance?: number) => (Math.abs(pos.x - 120) <= (tolerance ?? 8) ? 'd1' : null),
     justFinished: () => false,
   } as unknown as DrawingManager;
@@ -403,5 +404,63 @@ describe('InteractionManager — touch details', () => {
     onPinch.mockClear();
     touch('touchmove', [[100, 100], [200, 100]]);
     expect(onPinch.mock.calls[0]?.[0] ?? 1).toBeCloseTo(1);
+  });
+});
+
+describe('InteractionManager — opt-in touch hold to move drawings', () => {
+  it('quick swipe from a drawing pans without grabbing, even if held later in that gesture', () => {
+    const calls = drawings(pos => pos.x >= 100);
+    im.setTouchDrawingHold(true);
+    im.attach();
+    down(120); drag(140); vi.advanceTimersByTime(700); drag(170); up(170);
+    expect(calls.filter(c => c.startsWith('down'))).toEqual([]);
+    expect(pan).toHaveBeenCalled();
+  });
+  it('a stationary hold grabs the drawing and the following drag does not pan or open its menu', () => {
+    const calls = drawings(pos => pos.x >= 100);
+    const menu = vi.fn();
+    im.setDrawingContextMenu(menu);
+    im.setTouchDrawingHold(true);
+    im.attach();
+    down(120); drag(124);
+    vi.advanceTimersByTime(499);
+    expect(calls).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(calls).toEqual([`down 120 reach ${TOUCH_REACH.line}`]);
+    drag(160); up(160);
+    expect(calls).toContain('move 160');
+    expect(pan).not.toHaveBeenCalled();
+    expect(menu).not.toHaveBeenCalled();
+  });
+  it('a quick tap selects without movement; a stationary held release opens the menu', () => {
+    const calls = drawings(pos => pos.x === 120);
+    const menu = vi.fn();
+    im.setDrawingContextMenu(menu);
+    im.setTouchDrawingHold(true);
+    im.attach();
+    tap(120);
+    expect(calls).toEqual([`down 120 reach ${TOUCH_REACH.line}`, 'up']);
+    down(120); vi.advanceTimersByTime(500);
+    expect(menu).not.toHaveBeenCalled();
+    up(120);
+    expect(menu).toHaveBeenCalledWith('d1', { x: 120, y: 100 });
+  });
+  it('a pinch or system cancellation before activation never grabs a drawing', () => {
+    const calls = drawings(() => true);
+    im.setTouchDrawingHold(true);
+    im.attach();
+    down(120); touch('touchstart', [[120,100],[220,100]]);
+    vi.advanceTimersByTime(600); touch('touchend', [], [[120,100],[220,100]]);
+    down(120); touch('touchcancel', [], [[120,100]]); vi.advanceTimersByTime(600);
+    expect(calls.filter(c => c.startsWith('down'))).toEqual([]);
+  });
+  it('mouse, drawing creation and trading still take immediate presses', () => {
+    const calls = drawings(() => true, {tool:'trendLine'});
+    im.setTouchDrawingHold(true);
+    im.attach();
+    down(120); expect(calls[0]).toBe(`down 120 reach ${TOUCH_REACH.line}`); up(120);
+    const trade = vi.fn(() => true);
+    im.setTradingManager({onPointerDown:trade,onPointerUp:()=>true,isBracketActive:()=>false,isOrderDraftActive:()=>false} as unknown as TradingManager,()=>vp);
+    down(120); expect(trade).toHaveBeenCalledTimes(1); up(120);
   });
 });

@@ -149,6 +149,8 @@ export interface FeaturesConfig {
   crosshairTooltip?: boolean;
   /** Pin the candle readout with Alt-click or a touch long press (on by default). Off leaves ordinary crosshair and drawing gestures intact. */
   pinnedTooltip?: boolean;
+  /** Require a 500 ms touch hold before moving or resizing existing drawings; quick swipes pan instead. Off by default; mouse, new drawings and trading lines are unchanged. */
+  touchDrawingHold?: boolean;
   /** Enable keyboard shortcuts (arrows, +/-, Home/End, Space) */
   keyboard?: boolean;
 

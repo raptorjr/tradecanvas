@@ -48,7 +48,7 @@ const NO_MODS: PressMods = { ctrl: false, shift: false, alt: false };
  * move or reshape (`drawing`), the "+" menu (`menu`), nothing, so it pans
  * (`pan`), or an axis strip that scales nothing (`inert`).
  */
-type PressResult = 'taken' | 'drawing' | 'menu' | 'pan' | 'inert';
+type PressResult = 'taken' | 'drawing' | 'drawing-pending' | 'menu' | 'pan' | 'inert';
 
 /** Where on the chart a point is, for a menu that depends on it. */
 export type ChartArea = 'plot' | 'pane' | 'priceAxis' | 'timeAxis';
@@ -123,6 +123,8 @@ export class InteractionManager {
   private touchStartPos: Point = { x: 0, y: 0 };
   private longPressTimer: ReturnType<typeof setTimeout> | null = null;
   private longPressed = false;
+  /** Opt-in: a touch must hold before grabbing an existing drawing. */
+  private touchDrawingHold = false;
   /** The finger's press fell through to a pan (nothing took it). */
   private touchFallthrough = false;
   /** Whose the first move made the gesture has been decided (where the page pans too). */
@@ -249,6 +251,8 @@ export class InteractionManager {
     this.axisViewportGetter = viewportGetter;
     this.onAxisDoubleClick = onDoubleClick ?? null;
   }
+
+  setTouchDrawingHold(on: boolean): void { this.touchDrawingHold = on; }
 
   setDrawingManager(manager: DrawingManager, viewportGetter: () => ViewportState): void {
     this.drawingManager = manager;
@@ -479,6 +483,17 @@ export class InteractionManager {
      * ruler, the "+" by the price axis, trading lines, drawings, alert lines),
      * else it pans and may be a click. A finger reaches further.
      */
+    let pendingDrawing: { pos: Point; id: string } | null = null;
+    let heldDrawing: { pos: Point; id: string } | null = null;
+    // Revalidate the exact target at activation/release; never grab a different
+    // drawing if the scene has changed during the hold.
+    const activateDrawing = (target: { pos: Point; id: string }): boolean => {
+      const vp = getVP(), dm = this.drawingManager;
+      if (!vp || !dm || dm.getActiveTool() || dm.isEraser()
+          || dm.drawingPressTargetAt(target.pos, vp, TOUCH_REACH) !== target.id) return false;
+      dm.onPointerDown(target.pos, vp, TOUCH_REACH);
+      return true;
+    };
     const press = (pos: Point, mods: PressMods, kind: PointerKind): PressResult => {
       // Any new gesture stops coasting from a previous flick.
       this.panHandler?.cancelMomentum();
@@ -565,6 +580,13 @@ export class InteractionManager {
       if (this.tradingManager && vp && this.tradingManager.onPointerDown(pos, vp, reach)) {
         if (mouse) setCursor(this.tradingManager.isOverButton(pos) ? 'pointer' : 'ns-resize');
         return 'taken';
+      }
+      if (!mouse && this.touchDrawingHold && !placing && vp && this.drawingManager && !this.drawingManager.isEraser()) {
+        const id = this.drawingManager.drawingPressTargetAt(pos, vp, TOUCH_REACH);
+        if (id) {
+          pendingDrawing = { pos, id };
+          return 'drawing-pending';
+        }
       }
       if (this.drawingManager && vp && this.drawingManager.onPointerDown(pos, vp, reach)) {
         if (mouse && this.drawingManager.isDragging()) setCursor('grabbing');
@@ -703,6 +725,12 @@ export class InteractionManager {
      * point placed or a coast. True when it was a click.
      */
     const release = (pos: Point | null, kind: PointerKind, cancelled = false): boolean => {
+      // A cancelled hold (pinch/system gesture) must not select or move.
+      if (kind === 'touch') {
+        if (pendingDrawing && !cancelled && !this.downMoved) activateDrawing(pendingDrawing);
+        pendingDrawing = null;
+        heldDrawing = null;
+      }
       const clickAt = this.downPos;
       const moved = this.downMoved && clickAt !== null;
       const placed = this.pressPlacedPoint;
@@ -912,6 +940,8 @@ export class InteractionManager {
         this.longPressed = false;
         this.touchYielded = false;
         this.touchDecided = false;
+        pendingDrawing = null;
+        heldDrawing = null;
         const result = press(pos, NO_MODS, 'touch');
         this.touchActive = true;
         // A press nothing took pans: where the page pans too (`pageScroll`,
@@ -920,6 +950,20 @@ export class InteractionManager {
         this.touchFallthrough = result === 'pan' || result === 'inert';
         this.touchStartPrevented = !(this.touchFallthrough && this.pageTakes().any);
         if (this.touchStartPrevented) e.preventDefault();
+        if (result === 'drawing-pending') {
+          this.clearLongPress();
+          this.longPressTimer = setTimeout(() => {
+            this.longPressTimer = null;
+            const target = pendingDrawing;
+            if (!this.touchActive || !target || !activateDrawing(target)) return;
+            pendingDrawing = null;
+            heldDrawing = target;
+            this.longPressed = true;
+            this.pressForClick = false;
+            this.onOverlayDirty?.();
+          }, LONG_PRESS_MS);
+          return;
+        }
         if (result === 'drawing') {
           holdForDrawingMenu(pos);
           return;
@@ -1008,6 +1052,18 @@ export class InteractionManager {
           return;
         }
 
+        if (pendingDrawing) {
+          if (e.cancelable) e.preventDefault();
+          if (Math.hypot(pos.x - this.touchStartPos.x, pos.y - this.touchStartPos.y) <= TOUCH_SLOP_PX) return;
+          // The first real movement before the hold belongs to pan for the
+          // entire gesture. Start from the original press, not the moved point.
+          this.clearLongPress();
+          pendingDrawing = null;
+          this.touchFallthrough = true;
+          this.touchDecided = true;
+          this.pressForClick = false;
+          this.panHandler?.onPointerDown(this.touchStartPos);
+        }
         // Cancel long-press if the finger drifts past the slop threshold.
         if (this.longPressTimer && Math.hypot(pos.x - this.touchStartPos.x, pos.y - this.touchStartPos.y) > TOUCH_SLOP_PX) {
           this.clearLongPress();
@@ -1060,7 +1116,11 @@ export class InteractionManager {
         const lifted = e.changedTouches?.[0];
         const pos = lifted ? this.getTouchPos(lifted) : null;
         const pinched = this.lastTouchDist > 0;
+        if ((pendingDrawing || heldDrawing) && pos && Math.hypot(pos.x - this.touchStartPos.x, pos.y - this.touchStartPos.y) > TOUCH_SLOP_PX) this.downMoved = true;
         const tapped = !pinched && !this.longPressed && !this.touchYielded && this.downPos !== null && !this.downMoved;
+        // A stationary hold still offers the drawing menu, but only after
+        // release so the same hold can instead be followed by a drag.
+        const menuTarget = !pinched && !this.touchYielded && !this.downMoved ? heldDrawing : null;
         if (!this.touchYielded) {
           if (pinched) {
             this.panHandler?.onPointerUp();
@@ -1070,6 +1130,12 @@ export class InteractionManager {
           // Ours: no mouse events made up from the touch after it (a start
           // already prevented has none to stop).
           if (!this.touchStartPrevented && e.cancelable) e.preventDefault();
+        }
+        if (menuTarget) {
+          const vp = getVP();
+          if (vp && this.drawingManager?.drawingPressTargetAt(menuTarget.pos, vp, TOUCH_REACH) === menuTarget.id) {
+            this.onDrawingContextMenu?.(menuTarget.id, menuTarget.pos);
+          }
         }
         if (tapped && pos && this.taps.tap(pos)) doubleAt(pos, TOUCH_REACH.line);
         else if (!tapped) this.taps.reset();

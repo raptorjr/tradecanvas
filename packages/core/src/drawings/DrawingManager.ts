@@ -878,6 +878,21 @@ export class DrawingManager {
     return true;
   }
 
+  /** Read-only hit test in the same order as a normal selection press.
+   * Includes selected handles (with touch reach), without selecting or moving anything.
+   */
+  drawingPressTargetAt(pos: Point, main: ViewportState, reach: DrawingReach = MOUSE_REACH): string | null {
+    const scope = this.scopeAt(pos, main);
+    if (!scope) return null;
+    const selected = this.drawings.find(d => d.id === this.selection.primary);
+    if (selected && this.shown(selected) && !selected.locked && selected.paneId === scope.pane) {
+      const plugin = this.registry.get(selected.type);
+      if (plugin && (plugin.hitTestAnchor(pos, selected, scope.viewport, reach.handle) >= 0
+          || plugin.hitTest(pos, selected, scope.viewport, reach.line))) return selected.id;
+    }
+    return this.drawingAt(pos, main, reach.line);
+  }
+
   /** A press on a handle of the selected, unlocked drawing begins reshaping it. */
   private beginHandleDrag(pos: Point, main: ViewportState, reach: DrawingReach): boolean {
     const scope = this.scopeAt(pos, main);

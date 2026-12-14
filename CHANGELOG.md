@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Opt-in `features.touchDrawingHold` makes quick swipes on existing drawings pan instead; hold to move or resize. Mouse and native trading gestures retain their existing behavior.
+
 - Host quick pickers can read and edit the chart widget's native timeframe favourites without switching the active interval.
 
 - Overlay indicators can use the free space beside the folded indicator legend while keeping expanded rows and drawing-label clearance intact.

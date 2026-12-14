@@ -477,6 +477,7 @@ export class Chart {
       crosshair: f.crosshair ?? true,
       crosshairTooltip: f.crosshairTooltip ?? true,
       pinnedTooltip: f.pinnedTooltip ?? true,
+      touchDrawingHold: f.touchDrawingHold ?? false,
       keyboard: f.keyboard ?? true,
       priceAxis: f.priceAxis ?? true,
       timeAxis: f.timeAxis ?? true,
@@ -958,6 +959,7 @@ export class Chart {
 
     // Interaction
     this.interactionManager = new InteractionManager(container);
+    this.interactionManager.setTouchDrawingHold(this.features.touchDrawingHold);
     if (this.features.panning) {
       // Decides per gesture when a drag also moves the price scale.
       const verticalGate = new VerticalPanGate();
@@ -6511,6 +6513,7 @@ export class Chart {
 
     // Apply immediate side-effects
     if (patch.pinnedTooltip !== undefined) this.updatePinnedTooltipInteraction();
+    if (patch.touchDrawingHold !== undefined) this.interactionManager.setTouchDrawingHold(patch.touchDrawingHold);
     if (patch.crosshair === false || patch.crosshairTooltip === false) {
       this.crosshairTooltip.hide();
     }
