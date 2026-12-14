@@ -1,5 +1,7 @@
 ## Unreleased
 
+- ATR chart legends show the reading without repeating the calculation period; settings retain the period.
+
 - Hosts can disable pinned candle information independently of the ordinary crosshair and drawing gestures. Pane legend readouts reserve stable available width and refresh on indicator creation/removal.
 
 - Allow hosts to override the existing chart toolbar bell via `onAlertsToolbarClick`.

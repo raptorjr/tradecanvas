@@ -1,4 +1,4 @@
-import { widgetIndicatorLabel } from './indicatorInputWords.js';
+import { widgetChartLegendLabel } from './indicatorInputWords.js';
 import { WidgetContextMenu, type ContextMenuEntry } from './WidgetContextMenu.js';
 import { type IndicatorLegendPane, type IndicatorLegendRow, type PaneAction } from './WidgetIndicatorLegend.js';
 import { indicatorPointAt, legendValues, atrReadout } from './legendValues.js';
@@ -191,7 +191,7 @@ export class WidgetLegendView {
         : values.map(v => ({ text: format(v.value), color: v.color }));
       return {
         instanceId: ind.instanceId,
-        label: widgetIndicatorLabel(ind, this.host.t),
+        label: widgetChartLegendLabel(ind, this.host.t),
         visible: ind.visible,
         offInterval,
         offChartType,
