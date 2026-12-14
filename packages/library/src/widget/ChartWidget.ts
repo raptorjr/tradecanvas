@@ -665,6 +665,7 @@ export class ChartWidget {
         onToggleTheme: () => this.handleToggleTheme(),
         onToggleReplay: () => this.toggleReplay(),
         onToggleAlerts: () => options.onAlertsToolbarClick ? options.onAlertsToolbarClick(this) : this.alerting.toggleAlerts(),
+        hostAlertsToolbar: !!options.onAlertsToolbarClick,
         onToggleObjects: () => this.docking.toggleObjects(),
         onToggleWatchlist: options.watchlist ? () => this.docking.toggleWatchlist() : undefined,
         onToggleAccount: options.trading !== false ? () => this.trading.toggleAccountPanel() : undefined,

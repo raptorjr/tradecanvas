@@ -335,7 +335,8 @@ describe('host-managed status', () => {
 describe('host alerts toolbar override', () => {
   it('routes the existing bell to the host without opening the native panel', () => {
     const onAlertsToolbarClick = vi.fn();
-    widget = new ChartWidget(host, { symbol: 'AAA', watchlist: false, onAlertsToolbarClick });
+    widget = new ChartWidget(host, { symbol: 'AAA', watchlist: false, features: { alerts: false }, onAlertsToolbarClick });
+    expect(role('alerts')!.getAttribute('data-tcw-part')).toBe('toolbar.alerts');
     role('alerts')!.click();
     expect(onAlertsToolbarClick).toHaveBeenCalledExactlyOnceWith(widget);
     expect(pressed('alerts')).toBe('false');

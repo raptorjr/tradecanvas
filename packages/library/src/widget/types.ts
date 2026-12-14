@@ -141,7 +141,7 @@ export interface ChartWidgetOptions {
    */
   alertNotifications?: import('./AlertNotifier.js').AlertNotifyOptions;
 
-  /** Override the toolbar bell with a host-owned notification UI. Other native alert entry points remain governed by the widget feature switches. */
+  /** Override the toolbar bell with a host-owned notification UI. Its button stays available when the native alerts capability is off; use `toolbar.alerts: false` to hide it. */
   onAlertsToolbarClick?: (widget: ChartWidget) => void;
 
   /**
@@ -636,6 +636,8 @@ export interface ToolbarCallbacks {
   onToggleTheme: () => void;
   onToggleReplay?: () => void;
   onToggleAlerts?: () => void;
+  /** The bell opens a host-owned UI independently of the native alerts capability. */
+  hostAlertsToolbar?: boolean;
   onToggleObjects?: () => void;
   /** Open or shut the watchlist: given when the widget has one. */
   onToggleWatchlist?: () => void;
