@@ -1074,7 +1074,7 @@ export class ChartWidget {
     });
     // A pan too: a compare's change is counted from the first bar on screen.
     // A compare line the host adds on the chart itself gets its row at once, as the widget's do.
-    for (const event of ['indicatorUpdate', 'indicatorChange', 'dataUpdate', 'resize', 'paneResize', 'paneChange', 'themeChange', 'timeframeChange', 'visibleRangeChange', 'compareChange'] as const) {
+    for (const event of ['indicatorAdd', 'indicatorRemove', 'indicatorUpdate', 'indicatorChange', 'dataUpdate', 'resize', 'paneResize', 'paneChange', 'themeChange', 'timeframeChange', 'visibleRangeChange', 'compareChange'] as const) {
       this.chart.on(event, () => this.legend.scheduleLegend());
     }
     // Whoever changes the chart type: percent compares hold the scale only where their lines are drawn.

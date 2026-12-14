@@ -176,7 +176,7 @@ export class InteractionManager {
    * so the gesture doesn't collide with drawing tools (plain click) or with
    * the trading context menu (right-click).
    */
-  setAltClickHandler(handler: (pos: Point) => void): void {
+  setAltClickHandler(handler: ((pos: Point) => void) | null): void {
     this.onAltClick = handler;
   }
 

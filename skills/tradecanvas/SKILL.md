@@ -166,7 +166,8 @@ chart.removeAll('indicators'); // or 'drawings', or 'all': everything of that ki
 ```
 
 - Panel indicators may share a pane: `addIndicator('stochastic', {}, 'bottom', { pane: rsi })`.
-- The legend shows each line's latest value; tag it on the axis too with
+- The legend shows each line's latest value; ATR keeps the current reading first even when a historical bar is inspected. Pinning candle information is independent of the crosshair: use `chartOptions: { features: { pinnedTooltip: false } }` in a widget (or `features.pinnedTooltip` in a Chart) to disable Alt-click and long-press pinning without removing drawing gestures.
+- Tag the latest line value on the axis too with
   `features.indicatorValueLabels: true` (off by default).
 - Price axis tags that would cover one another (last price, bid/ask, high/low,
   limits, orders, positions) are moved apart, the last price's staying on its line

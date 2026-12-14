@@ -476,6 +476,7 @@ export class Chart {
       zooming: f.zooming ?? true,
       crosshair: f.crosshair ?? true,
       crosshairTooltip: f.crosshairTooltip ?? true,
+      pinnedTooltip: f.pinnedTooltip ?? true,
       keyboard: f.keyboard ?? true,
       priceAxis: f.priceAxis ?? true,
       timeAxis: f.timeAxis ?? true,
@@ -1084,26 +1085,7 @@ export class Chart {
     this.interactionManager.setPaneResizeHandler(paneResize);
     // Alt-click pins the OHLC tooltip at the bar under the cursor. Hitting
     // it a second time on the same bar unpins.
-    this.interactionManager.setAltClickHandler((pos) => {
-      const data = this.getDisplayData();
-      if (data.length === 0) return;
-      const vp = this.viewport.getState();
-      const barUnit = vp.barWidth + vp.barSpacing;
-      const idx = Math.round((vp.offset + pos.x) / barUnit);
-      if (idx < 0 || idx >= data.length) return;
-      if (this.pinnedTooltip.isPinned() && this.pinnedTooltip.getPinnedIndex() === idx) {
-        this.pinnedTooltip.unpin();
-      } else {
-        this.pinnedTooltip.pin(data[idx], idx, this.themeManager.getTheme(), barTimeUnit(data), barsAreDaily(data) === true);
-      }
-      this.pinnedTooltip.reposition(
-        this.viewport.getState(),
-        this.series.bars()[idx] ?? null,
-        idx,
-        this.themeManager.getTheme(),
-      );
-      this.engine.requestRender(LayerType.Overlay);
-    });
+    this.updatePinnedTooltipInteraction();
 
     // A mark's badge reacts to the pointer always (it shows what it marks);
     // a signal marker when someone listens. A badge is over a marker under it.
@@ -6478,6 +6460,34 @@ export class Chart {
     this.engine.requestRender();
   }
 
+  /** Configure pinning without intercepting a disabled long press. */
+  private updatePinnedTooltipInteraction(): void {
+    this.interactionManager.setAltClickHandler(this.features.pinnedTooltip ? (pos) => {
+      const data = this.getDisplayData();
+      if (data.length === 0) return;
+      const vp = this.viewport.getState();
+      const barUnit = vp.barWidth + vp.barSpacing;
+      const idx = Math.round((vp.offset + pos.x) / barUnit);
+      if (idx < 0 || idx >= data.length) return;
+      if (this.pinnedTooltip.isPinned() && this.pinnedTooltip.getPinnedIndex() === idx) {
+        this.pinnedTooltip.unpin();
+      } else {
+        this.pinnedTooltip.pin(data[idx], idx, this.themeManager.getTheme(), barTimeUnit(data), barsAreDaily(data) === true);
+      }
+      this.pinnedTooltip.reposition(
+        this.viewport.getState(),
+        this.series.bars()[idx] ?? null,
+        idx,
+        this.themeManager.getTheme(),
+      );
+      this.engine.requestRender(LayerType.Overlay);
+    } : null);
+    if (!this.features.pinnedTooltip && this.pinnedTooltip.isPinned()) {
+      this.pinnedTooltip.unpin();
+      this.engine.requestRender(LayerType.Overlay);
+    }
+  }
+
   // --- Features ---
 
   /** Get the resolved feature configuration */
@@ -6497,6 +6507,7 @@ export class Chart {
     }
 
     // Apply immediate side-effects
+    if (patch.pinnedTooltip !== undefined) this.updatePinnedTooltipInteraction();
     if (patch.crosshair === false || patch.crosshairTooltip === false) {
       this.crosshairTooltip.hide();
     }

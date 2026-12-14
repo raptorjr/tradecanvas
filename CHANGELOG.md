@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Hosts can disable pinned candle information independently of the ordinary crosshair and drawing gestures. Pane legend readouts reserve stable available width and refresh on indicator creation/removal.
+
 - Allow hosts to override the existing chart toolbar bell via `onAlertsToolbarClick`.
 
 - Optional host-owned quantity split dragging with numeric selection and a non-mutating preview on working order tags.

@@ -147,6 +147,8 @@ export interface FeaturesConfig {
    * keep only the legend updating on hover.
    */
   crosshairTooltip?: boolean;
+  /** Pin the candle readout with Alt-click or a touch long press (on by default). Off leaves ordinary crosshair and drawing gestures intact. */
+  pinnedTooltip?: boolean;
   /** Enable keyboard shortcuts (arrows, +/-, Home/End, Space) */
   keyboard?: boolean;
 

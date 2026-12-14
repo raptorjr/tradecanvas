@@ -290,3 +290,13 @@ describe('a legend row under a finger', () => {
     expect(legend.isCollapsed()).toBe(false);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
+
+it('pane readouts receive stable measured room even before pointer hover', () => {
+  legend.update([{ ...row('ATR 14', ['5.2']), pane: { x: 8, y: 200, width: 180 } }], { left: 0, top: 0 });
+  const el = host.querySelector<HTMLElement>('[data-instance="ATR 14"]')!;
+  expect(el.style.width).toBe('180px');
+  expect(valuesOf('ATR 14').textContent).toBe('5.2');
+  legend.update([row('ATR 14', ['5.8'])], { left: 0, top: 0 });
+  expect(el.style.width).toBe('');
+  expect(valuesOf('ATR 14').textContent).toBe('5.8');
+});

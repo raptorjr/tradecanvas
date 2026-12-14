@@ -1105,6 +1105,7 @@
 }
 
 .tcw-ind-legend-name {
+  flex: 0 0 auto;
   padding: 0;
   border: none;
   background: none;
@@ -1129,6 +1130,7 @@
    before the cut stay whole and the one it falls in ends in an ellipsis. Values
    shrinking each on its own cut them all at once. */
 .tcw-ind-legend-values {
+  flex: 0 1 auto;
   display: block;
   min-width: 0;
   overflow: hidden;

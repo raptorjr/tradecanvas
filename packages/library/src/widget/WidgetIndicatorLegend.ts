@@ -461,6 +461,7 @@ export class WidgetIndicatorLegend {
     els.el.style.left = pane ? `${Math.round(pane.x)}px` : '';
     els.el.style.top = pane ? `${Math.round(pane.y)}px` : '';
     els.el.style.maxWidth = pane ? `${Math.max(0, Math.round(pane.width))}px` : '';
+    els.el.style.width = pane ? `${Math.max(0, Math.round(pane.width))}px` : '';
   }
 
   isCollapsed(): boolean { return this.collapsed; }

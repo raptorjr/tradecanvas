@@ -170,9 +170,13 @@ export class WidgetLegendView {
     const indicators: IndicatorLegendRow[] = this.host.chart.getActiveIndicators().map((ind) => {
       const pane = panes.get(ind.instanceId) ?? null;
       // The values drawn: a recompute in the indicator worker is not finished here on each move.
-      const point = ind.descriptor.legendPoint
+      const series = ind.descriptor.legendPoint ? undefined : this.host.chart.getIndicatorOutput(ind.instanceId, { drawn: true })?.series;
+      const latestPoint = ind.descriptor.legendPoint
+        ? this.host.chart.getIndicatorLegendPoint(ind.instanceId, null)
+        : indicatorPointAt(series, null);
+      const point = hover === null ? latestPoint : ind.descriptor.legendPoint
         ? this.host.chart.getIndicatorLegendPoint(ind.instanceId, hover)
-        : indicatorPointAt(this.host.chart.getIndicatorOutput(ind.instanceId, { drawn: true })?.series, hover);
+        : indicatorPointAt(series, hover);
       const style = this.host.chart.getIndicatorStyle(ind.instanceId);
       // Not drawn on this chart type (another symbol read by time, on bricks) or interval: no values to read off it.
       const offChartType = ind.visible && ind.offChartType === true;
@@ -183,9 +187,7 @@ export class WidgetLegendView {
       // ATR is used for current risk sizing, not just inspecting history.
       // Its first figure stays current, with the hovered bar in parentheses.
       const readout = ind.id === 'atr' && !offInterval && !offChartType
-        ? atrReadout(legendValues(ind.descriptor, ind.descriptor.legendPoint
-          ? this.host.chart.getIndicatorLegendPoint(ind.instanceId, null)
-          : indicatorPointAt(this.host.chart.getIndicatorOutput(ind.instanceId, { drawn: true })?.series, null), style?.colors ?? [], style?.plots), values, hover !== null && hover < last, format)
+        ? atrReadout(legendValues(ind.descriptor, latestPoint, style?.colors ?? [], style?.plots), values, hover !== null && hover < last, format)
         : values.map(v => ({ text: format(v.value), color: v.color }));
       return {
         instanceId: ind.instanceId,
