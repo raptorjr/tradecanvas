@@ -6660,6 +6660,12 @@
         "doc": "Sound and/or desktop notification when a price alert triggers. Both off by default. `sound: true` plays a built-in beep; pass a URL for a custom one. `desktop: true` uses the Notification API (asks permission on first use)."
       },
       {
+        "name": "onAlertsToolbarClick",
+        "type": "(widget: ChartWidget) => void",
+        "doc": "Override the toolbar bell with a host-owned notification UI. Its button stays available when the native alerts capability is off; use `toolbar.alerts: false` to hide it.",
+        "kind": "function"
+      },
+      {
         "name": "objectTree",
         "type": "boolean",
         "doc": "Object-tree panel — a layers button in the toolbar that opens a manager listing active indicators and drawings, with per-item show/hide, lock, and delete. Default `true`.",
@@ -7778,6 +7784,12 @@
         "name": "crosshairTooltip",
         "type": "boolean",
         "doc": "Show the floating OHLCV tooltip that follows the cursor on hover. Pro trading charts usually rely on the top-left legend (`legend`) instead of a cursor-following popup — set this to `false` to match that and keep only the legend updating on hover.",
+        "kind": "boolean"
+      },
+      {
+        "name": "pinnedTooltip",
+        "type": "boolean",
+        "doc": "Pin the candle readout with Alt-click or a touch long press (on by default). Off leaves ordinary crosshair and drawing gestures intact.",
         "kind": "boolean"
       },
       {

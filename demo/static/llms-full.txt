@@ -212,7 +212,8 @@ chart.removeAll('indicators'); // or 'drawings', or 'all': everything of that ki
 ```
 
 - Panel indicators may share a pane: `addIndicator('stochastic', {}, 'bottom', { pane: rsi })`.
-- The legend shows each line's latest value; tag it on the axis too with
+- The legend shows each line's latest value; ATR keeps the current reading first even when a historical bar is inspected. Pinning candle information is independent of the crosshair: use `chartOptions: { features: { pinnedTooltip: false } }` in a widget (or `features.pinnedTooltip` in a Chart) to disable Alt-click and long-press pinning without removing drawing gestures.
+- Tag the latest line value on the axis too with
   `features.indicatorValueLabels: true` (off by default).
 - Price axis tags that would cover one another (last price, bid/ask, high/low,
   limits, orders, positions) are moved apart, the last price's staying on its line
@@ -234,6 +235,8 @@ chart.removeAll('indicators'); // or 'drawings', or 'all': everything of that ki
   `readsExchangeTimeZone: false`, so a new zone leaves it as it is.
 
 ## Drawings, alerts and orders
+
+To use a host-managed notification list, pass `onAlertsToolbarClick: (widget) => ...` to `ChartWidget`; it replaces only the native toolbar bell action and receives the exact widget, so `widget.getTimeframe()` and `widget.getChart()` identify the selected chart. Use the existing feature switches for other native alert actions.
 
 ```ts
 import type { Chart } from '@tradecanvas/chart';
@@ -312,7 +315,7 @@ A tool of your own (`registerPlugin({ kind: 'drawing', plugin })`) is named by i
 Positions and orders get a tag at the right end of their lines (quantity, side, open profit;
 what a stop or a target would make) with × and ⇅ (`setTradingConfig({ lineButtons })`), and
 their prices on the axis; a press on an order's, a stop's or a target's tag drags its line.
-Opt in per working order with `quantityEditable: true` and listen for `orderQuantityClick` (payload: orderId, quantity, price) to open a host-owned editor. The chart does not change quantity or send this UI intent to an execution adapter.
+Opt in per working order with `quantityEditable: true` and listen for `orderQuantityClick` (payload: orderId, quantity, price) to open a host-owned editor. The chart does not change quantity or send this UI intent to an execution adapter. Separately opt an integer working order into `quantitySplitDraggable: true`; holding the quantity, typing optional digits and dragging emits `orderQuantityDrag` on a valid release (orderId, quantity, moveQuantity, previousPrice, newPrice). Escape cancels. The host validates and applies the intent; no broker operation or chart order-book mutation occurs during the gesture.
 
 ## Signals, trades and replay
 
