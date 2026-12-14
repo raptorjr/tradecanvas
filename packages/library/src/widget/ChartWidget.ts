@@ -3515,6 +3515,17 @@ export class ChartWidget {
     return this.state.symbol;
   }
 
+  /** Favourite intervals currently on offer, in menu order. */
+  getTimeframeFavorites(): TimeFrame[] {
+    return this.intervals.pinnedTimeframes();
+  }
+
+  /** Set a native timeframe pin without switching intervals. Ignore unavailable intervals. */
+  setTimeframeFavorite(tf: TimeFrame, favorite: boolean): void {
+    if (!this.timeframes.includes(tf) || !this.chart.isTimeframeAllowed(tf)) return;
+    if (this.timeframeFavorites.has(tf) !== favorite) this.intervals.handleToggleTimeframeFavorite(tf);
+  }
+
   /** The interval showing. */
   getTimeframe(): TimeFrame {
     return this.state.timeframe;

@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Host quick pickers can read and edit the chart widget's native timeframe favourites without switching the active interval.
+
 - Overlay indicators can use the free space beside the folded indicator legend while keeping expanded rows and drawing-label clearance intact.
 
 - Short ATR readings stay visible when the complete value fits, including after a pointer leaves.
