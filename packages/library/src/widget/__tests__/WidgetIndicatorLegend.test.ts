@@ -51,6 +51,7 @@ describe('an indicator legend’s values in a narrow chart', () => {
   it('hide when their box is narrower than a digit and an ellipsis, the name left to read alone', () => {
     legend.update([row('BB 20 2', ['97,527.61', '98,159.48', '96,895.74'])], { left: 0, top: 0 });
     const values = valuesOf('BB 20 2');
+    Object.defineProperty(values, 'scrollWidth', { value: 180 });
     values.style.fontSize = '11px';
     expect(FakeResizeObserver.last.observed.has(values)).toBe(true);
     FakeResizeObserver.last.resize(values, 6);
@@ -59,9 +60,20 @@ describe('an indicator legend’s values in a narrow chart', () => {
     expect(noRoom(values)).toBe(false);
   });
 
+  it('keeps a complete short ATR visible even below the ellipsis threshold', () => {
+    legend.update([row('ATR', ['2.1'])], { left: 0, top: 0 });
+    const values = valuesOf('ATR');
+    values.style.fontSize = '11px';
+    Object.defineProperty(values, 'clientWidth', { value: 14 });
+    Object.defineProperty(values, 'scrollWidth', { value: 14 });
+    FakeResizeObserver.last.resize(values, 14.25);
+    expect(noRoom(values)).toBe(false);
+  });
+
   it('measure the room against the size of their figures', () => {
     legend.update([row('EMA 21', ['98,159.48'])], { left: 0, top: 0 });
     const values = valuesOf('EMA 21');
+    Object.defineProperty(values, 'scrollWidth', { value: 75 });
     values.style.fontSize = '22px';
     FakeResizeObserver.last.resize(values, 24);
     expect(noRoom(values)).toBe(true);

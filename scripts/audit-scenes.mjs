@@ -27,7 +27,7 @@ if (UI && !/^[a-z]+$/.test(UI)) throw new Error(`UI must be a look's name, not $
 // The widgets' language, to see its strings fit: `WIDGET_LOCALE=vi` (English without it).
 const WIDGET_LOCALE = process.env.WIDGET_LOCALE ?? '';
 if (WIDGET_LOCALE && !/^[a-zA-Z-]+$/.test(WIDGET_LOCALE)) throw new Error(`WIDGET_LOCALE must be a language tag, not ${WIDGET_LOCALE}`);
-const SCENES = ['orderAtPrice', 'linkedGrid', 'replay', 'replayDepth', 'compare', 'renko', 'priceLimits', 'indicators', 'ichimoku', 'krx', 'paneDrawings', 'selectedDrawing', 'selectedPaneDrawing', 'manyPanes', 'marks', 'historyDaily', 'historyHourly', 'positions', 'watchlistOwnRow', 'dockPage', 'positionAddStops', 'sidebarMenus', 'favoritesBar', 'symbolSearch', 'paneMillions', 'hiddenCandles', 'fractals', 'paperLook'];
+const SCENES = ['shortAtr', 'orderAtPrice', 'linkedGrid', 'replay', 'replayDepth', 'compare', 'renko', 'priceLimits', 'indicators', 'ichimoku', 'krx', 'paneDrawings', 'selectedDrawing', 'selectedPaneDrawing', 'manyPanes', 'marks', 'historyDaily', 'historyHourly', 'positions', 'watchlistOwnRow', 'dockPage', 'positionAddStops', 'sidebarMenus', 'favoritesBar', 'symbolSearch', 'paneMillions', 'hiddenCandles', 'fractals', 'paperLook'];
 const THEMES = ['dark', 'light'];
 const SIZES = {
   phone: { viewport: { width: 390, height: 760 }, isMobile: true, hasTouch: true },
@@ -97,6 +97,10 @@ async function shoot(browser, base, scene, theme, size) {
   await page.goto(`${base}/scripts/audit/scenes.html?scene=${scene}&theme=${theme}${UI ? `&ui=${UI}` : ''}${WIDGET_LOCALE ? `&locale=${WIDGET_LOCALE}` : ''}`);
   await page.waitForFunction(() => window.stage?.ready, null, { timeout: 30000 });
   await page.waitForTimeout(SETTLE_MS);
+  if (scene === 'shortAtr') {
+    const value = page.locator('.tcw-ind-legend-row--pane .tcw-ind-legend-values').first();
+    if (!await value.isVisible() || !(await value.textContent()).trim()) errors.push('Missing idle ATR');
+  }
   if (scene === 'linkedGrid') {
     const box = await page.evaluate(() => {
       const r = window.stage.chart.container.getBoundingClientRect();

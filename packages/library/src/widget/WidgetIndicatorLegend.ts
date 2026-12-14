@@ -90,12 +90,12 @@ interface PaneEls {
 const COLLAPSE_FROM = 2;
 
 /**
- * The least room a row's values show in, in ems of their figures: a digit
+ * The least room a row's clipped values show in, in ems of their figures: a digit
  * and an ellipsis (1.2em in a monospace face, about 1.4 in the sans face the
  * airy look sets them in). Narrower, the line would show a sliver of a digit.
  */
 const VALUES_LEAST_EM = 1.5;
-/** On a row's values while their box has less than `VALUES_LEAST_EM`: they hide, keeping their room. */
+/** On clipped values while their box has less than `VALUES_LEAST_EM`: they hide, keeping their room. */
 const NO_ROOM_CLASS = 'tcw-ind-legend-values--no-room';
 /** On the row a finger opened: its buttons show, as on hover. */
 const OPEN_CLASS = 'tcw-ind-legend-row--open';
@@ -513,7 +513,8 @@ function hasButtonShown(actions: HTMLElement): boolean {
  */
 function fitValues(values: HTMLElement, width: number): void {
   const least = (parseFloat(getComputedStyle(values).fontSize) || 0) * VALUES_LEAST_EM;
-  values.classList.toggle(NO_ROOM_CLASS, width < least);
+  // A flex item can be narrow simply because the complete reading is short (e.g. ATR 2.1).
+  values.classList.toggle(NO_ROOM_CLASS, width < least && values.scrollWidth > values.clientWidth);
 }
 
 /**
