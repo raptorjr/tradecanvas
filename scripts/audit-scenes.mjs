@@ -50,9 +50,10 @@ function pageChecks() {
     const panes = (chart.getIndicatorPanes?.() ?? []).reduce((sum, p) => sum + p.rect.height, 0);
     if (plot && plot.height < (plot.height + panes) / 3) problems.push(`chart ${n}: the price pane is ${Math.round(plot.height)} px of ${Math.round(plot.height + panes)}`);
     if (!chart.isAxisLabelsAligned?.() || !engine?.renderCtx) return;
-    // A selected drawing's span labels are left out: like the crosshair's price, they sit at
-    // their exact price and may lie over a tag (scenes selectedDrawing, selectedPaneDrawing).
-    const spans = engine.axisTagPlan(engine.renderCtx).fixed
+    const ctx = engine.renderCtx;
+    const drawingSpans = ctx.drawingAxisSpans !== false && ctx.crosshairHandler
+      ? ctx.drawingRenderer?.axisSpans(ctx.viewport) ?? [] : [];
+    const spans = engine.axisTagPlan(ctx, drawingSpans).fixed
       .map((t) => ({ top: t.y - t.half, bottom: t.y + t.half }))
       .sort((a, b) => a.top - b.top);
     for (let i = 1; i < spans.length; i++) {
