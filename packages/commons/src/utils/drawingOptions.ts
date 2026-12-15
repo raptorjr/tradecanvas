@@ -67,6 +67,8 @@ export function sanitizeDrawingOptions(defs: DrawingOptionDefs | undefined, raw:
 export function savedDrawingOptions(defs: DrawingOptionDefs | undefined, raw: unknown): DrawingOptions {
   const out = sanitizeDrawingOptions(defs, raw);
   for (const [key, def] of Object.entries(defs ?? {})) {
+    const earlier = def.savedBooleanFrom === undefined ? undefined : out[def.savedBooleanFrom];
+    if (typeof earlier === 'boolean' && !(key in out)) out[key] = earlier;
     if (def.savedDefault !== undefined && !(key in out)) out[key] = def.savedDefault;
   }
   return out;
@@ -80,7 +82,9 @@ export function savedDrawingOptions(defs: DrawingOptionDefs | undefined, raw: un
 export function newDrawingOptions(defs: DrawingOptionDefs | undefined, options: DrawingOptions): DrawingOptions {
   const out = { ...options };
   for (const [key, def] of Object.entries(defs ?? {})) {
-    if (def.savedDefault !== undefined && !(key in out)) out[key] = copyValue(def.default);
+    const earlier = def.savedBooleanFrom === undefined ? undefined : out[def.savedBooleanFrom];
+    if (typeof earlier === 'boolean' && !(key in out)) out[key] = earlier;
+    if ((def.savedDefault !== undefined || def.savedBooleanFrom !== undefined) && !(key in out)) out[key] = copyValue(def.default);
   }
   return out;
 }
@@ -98,7 +102,8 @@ export function drawingOption<T extends DrawingOptionValue = DrawingOptionValue>
   const def = defs?.[key];
   if (!def) return options?.[key] as T;
   const own = options && key in options ? sanitizeValue(def, options[key]) : undefined;
-  return copyValue(own ?? def.default) as T;
+  const earlier = def.savedBooleanFrom === undefined ? undefined : options?.[def.savedBooleanFrom];
+  return copyValue(own ?? (typeof earlier === 'boolean' ? earlier : def.default)) as T;
 }
 
 /** Every option of a tool for a drawing, defaults filled in. */

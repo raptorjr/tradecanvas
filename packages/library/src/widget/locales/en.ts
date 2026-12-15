@@ -189,6 +189,7 @@ export const EN_MESSAGES = {
   'nav.zoomOut': 'Zoom out',
   'nav.scrollLeft': 'Scroll left',
   'nav.scrollRight': 'Scroll right',
+  'nav.latest': 'Go to latest bar',
   'nav.reset': 'Reset chart view',
 
   // Screen readers

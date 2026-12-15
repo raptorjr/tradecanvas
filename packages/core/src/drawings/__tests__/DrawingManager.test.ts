@@ -180,6 +180,23 @@ describe('DrawingManager — pressing a drawing grabs it', () => {
     expect(manager.getDrawings()[0].anchors.map((a) => a.price)).toEqual([60, 60]);
   });
 
+  it('emits one committed update with the final coordinates, never during the drag or an unchanged click', () => {
+    manager.setDrawings([line()]);
+    const updates: { id: string; prices: number[] }[] = [];
+    manager.setEventCallback((event, data) => {
+      if (event === 'drawingUpdate') updates.push({ id: (data as { id: string }).id, prices: manager.getDrawings()[0].anchors.map(a => a.price) });
+    });
+    manager.onPointerDown({ x: 105, y: 50 }, unitViewport);
+    manager.onPointerMove({ x: 105, y: 45 }, unitViewport);
+    manager.onPointerMove({ x: 105, y: 40 }, unitViewport);
+    expect(updates).toEqual([]);
+    manager.onPointerUp();
+    expect(updates).toEqual([{ id: 'L', prices: [60, 60] }]);
+    manager.onPointerDown({ x: 105, y: 40 }, unitViewport);
+    manager.onPointerUp();
+    expect(updates).toHaveLength(1);
+  });
+
   it('lets a press on a locked drawing pan the chart instead', () => {
     manager.setDrawings([{ ...line(), locked: true }]);
     expect(manager.onPointerDown({ x: 105, y: 50 }, unitViewport)).toBe(false);
@@ -471,5 +488,22 @@ describe('magnet placement preview', () => {
     const line = drawing('horizontalLine', [{time: 0, price: 75}]);
     manager.setDrawings([structuredClone(line)]);
     expect(manager.getDrawings()[0].anchors).toEqual(line.anchors);
+  });
+});
+
+describe('selected drawing style synchronization', () => {
+  it('emits drawingUpdate after the style is committed, without moving anchors or changing locked drawings', () => {
+    const a = drawing('trendLine', [{ time: 0, price: 50 }, { time: 20, price: 80 }], { id: 'a' });
+    const b = drawing('trendLine', a.anchors, { id: 'b', locked: true });
+    manager.setDrawings([a, b]);
+    const events: unknown[] = [];
+    manager.setEventCallback((event, payload) => {
+      if (event === 'drawingUpdate') events.push({ payload, color: manager.getDrawings()[0].style.color });
+    });
+    expect(manager.setSelectedDrawingStyle({ color: '#ff0000', lineWidth: 3 }, 'a')).toBe(true);
+    expect(events).toEqual([{ payload: { id: 'a' }, color: '#ff0000' }]);
+    expect(manager.getDrawings()[0].anchors).toEqual(a.anchors);
+    expect(manager.setSelectedDrawingStyle({ color: '#ff0000' }, 'b')).toBe(false);
+    expect(events).toHaveLength(1);
   });
 });

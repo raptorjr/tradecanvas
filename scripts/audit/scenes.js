@@ -51,6 +51,15 @@ async function widget(options = {}) {
 const lastClose = (chart) => chart.getData().at(-1).close;
 
 const SCENES = {
+  /** A complete short reading needs less room than a digit plus an ellipsis. */
+  async shortAtr() {
+    const s = await widget({ precision: 1 });
+    s.chart.setData(s.chart.getData().map(bar => ({ ...bar, open: 100, high: 102.1, low: 100, close: 101 })));
+    const id = s.chart.addIndicator('atr', { period: 14 });
+    s.chart.setPaneCollapsed(id, true);
+    return s;
+  },
+
   /** A position and orders around the last price, with the bid and ask on: lines and tags meet there. */
   async orderAtPrice() {
     const s = await widget({ trading: true });

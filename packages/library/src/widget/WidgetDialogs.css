@@ -819,6 +819,42 @@
   grid-template-columns: subgrid;
 }
 
+/* A favourite is a separate action, not a pick of the symbol. */
+.tcw-ss-leading {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--tcw-space-2);
+}
+.tcw-ss-star {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--tcw-control-h-sm);
+  height: var(--tcw-control-h-sm);
+  border: none;
+  border-radius: var(--tcw-menu-item-radius);
+  background: transparent;
+  color: var(--tcw-text-muted);
+  cursor: pointer;
+}
+.tcw-ss-star:hover,
+.tcw-ss-star:focus-visible {
+  color: var(--tcw-text);
+  background: var(--tcw-hover-bg);
+}
+.tcw-ss-star[aria-pressed='true'] {
+  color: var(--tcw-accent);
+}
+.tcw-ss-star[aria-pressed='true'] svg path {
+  fill: currentColor;
+}
+.tcw-ss-row.tcw-ss-favorites-end {
+  margin-block-start: var(--tcw-space-2);
+  padding-block-start: var(--tcw-space-2);
+  border-block-start: 1px solid var(--tcw-divider);
+}
+
 /* The heads stay at the top while the rows scroll under them. */
 .tcw-ss-columns {
   position: sticky;
@@ -1277,6 +1313,7 @@ img.tcw-ss-badge {
     align-content: center;
   }
 
+  .tcw-ss-leading,
   .tcw-ss-badge,
   .tcw-ss-desc-cell,
   .tcw-ss-check {

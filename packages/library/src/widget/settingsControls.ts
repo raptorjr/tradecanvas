@@ -1,5 +1,6 @@
 import { stepDecimals } from '@tradecanvas/commons';
 import { createIcon } from './icons.js';
+import { EN_TRANSLATOR, type Translator } from './i18n.js';
 
 /**
  * Form controls shared by the settings dialogs and the order ticket: a
@@ -75,12 +76,128 @@ export function numberInput(
   return input;
 }
 
-export function colorInput(value: string, onInput: (value: string) => void): HTMLInputElement {
+/** A single palette used by all the chart's settings and drawing controls. */
+export const PALETTE_COLUMNS = 10;
+export const COLOR_SWATCHES = [
+  '#ffffff','#dedede','#bcbcbc','#999999','#777777','#555555','#333333','#222222','#111111','#000000',
+  '#e8505b','#f6a125','#f4d934','#62b557','#329b89','#43b3d0','#3e6edb','#6435a7','#a82bab','#da3885',
+  '#f9cbd0','#ffe1b5','#fff1ae','#cde6c4','#b3e4db','#bdebf2','#bfd8fa','#cfc2e9','#e6bce6','#f5bfd8',
+  '#f39b9f','#ffcc80','#ffeb70','#a8d59e','#78c7b8','#8ed8e8','#92b9f2','#b29cdb','#cf94d5','#eb97bd',
+  '#ed686f','#ffb74d','#f9de44','#84c779','#51b5a2','#58c6dd','#6898e9','#9175cc','#b963c3','#e46ca5',
+  '#d83b45','#f58e26','#e8c52d','#56aa4e','#329c88','#38a7bc','#426ac9','#734db4','#9835a7','#d53c80',
+  '#a32b32','#dc711b','#caa420','#3d8436','#226a5d','#24798c','#304ca5','#512d95','#74258e','#a5225c',
+  '#781c24','#ab4c12','#987a17','#285c29','#164b40','#19515d','#20347b','#3d1876','#53156c','#791743',
+] as const;
+const colorValues = new WeakMap<HTMLInputElement, string>();
+const recentColors: string[] = [];
+export function setColorInputValue(input: HTMLInputElement, value: string): void {
+  colorValues.set(input, value);
+  input.value = toHex(value);
+}
+export function buildColorPalette(value: string, onChange: (value: string) => void, t: Translator = EN_TRANSLATOR): HTMLDivElement {
+  const panel = document.createElement('div');
+  panel.className = 'tcw-palette';
+  let hex = toHex(value), alpha = colorAlpha(value);
+  const grid = document.createElement('div');
+  grid.className = 'tcw-palette-grid';
+  const buttons: HTMLButtonElement[] = [];
+  const custom = document.createElement('input');
+  custom.type = 'color'; custom.className = 'tcw-palette-custom';
+  custom.setAttribute('aria-label', t('drawingSettings.color'));
+  const text = document.createElement('input');
+  text.type = 'text'; text.maxLength = 7; text.className = 'tcw-palette-hex';
+  text.setAttribute('aria-label', 'HEX');
+  const opacity = document.createElement('input');
+  opacity.type = 'range'; opacity.min = '0'; opacity.max = '100'; opacity.step = '1';
+  opacity.setAttribute('aria-label', t('drawingSettings.opacity'));
+  const percent = document.createElement('input');
+  percent.type = 'number'; percent.min = '0'; percent.max = '100'; percent.step = '1';
+  percent.setAttribute('aria-label', t('drawingSettings.opacity'));
+  const mark = () => {
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === hex)));
+    custom.value = hex; text.value = hex;
+    percent.value = opacity.value = String(Math.round(alpha * 100));
+    opacity.style.setProperty('--tcw-palette-color', hex);
+  };
+  const apply = (explicitAlpha = false) => {
+    mark();
+    onChange(alpha === 1 && !explicitAlpha ? hex : withAlpha(hex, alpha));
+  };
+  const remember = () => {
+    if (COLOR_SWATCHES.some(c => c === hex)) return;
+    const index = recentColors.indexOf(hex);
+    if (index >= 0) recentColors.splice(index, 1);
+    recentColors.unshift(hex); recentColors.splice(PALETTE_COLUMNS);
+  };
+  for (const c of [...COLOR_SWATCHES, ...recentColors]) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tcw-palette-swatch tcw-sel-swatch'; b.dataset.color = c;
+    b.style.background = c; b.setAttribute('aria-label', c);
+    b.addEventListener('click', () => { hex = c; apply(); });
+    buttons.push(b); grid.append(b);
+  }
+  grid.addEventListener('keydown', e => {
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' ? PALETTE_COLUMNS : e.key === 'ArrowUp' ? -PALETTE_COLUMNS : 0;
+    if (i < 0 || !step) return;
+    e.preventDefault(); e.stopPropagation();
+    buttons[(i + step + buttons.length) % buttons.length].focus();
+  });
+  custom.addEventListener('input', () => { hex = custom.value; apply(); });
+  custom.addEventListener('change', remember);
+  text.addEventListener('change', () => {
+    const typed = text.value.trim();
+    if (/^#?[0-9a-f]{6}$/i.test(typed)) { hex = (typed.startsWith('#') ? typed : '#' + typed).toLowerCase(); remember(); apply(); }
+    else mark();
+  });
+  const setAlpha = (v: string) => { if (v.trim() && Number.isFinite(Number(v))) { alpha = Math.max(0, Math.min(100, Math.round(Number(v)))) / 100; apply(true); } };
+  opacity.addEventListener('input', () => setAlpha(opacity.value));
+  percent.addEventListener('change', () => setAlpha(percent.value));
+  const customRow = document.createElement('div'); customRow.className = 'tcw-palette-custom-row';
+  const plus = document.createElement('button'); plus.type = 'button'; plus.innerHTML = createIcon('plus', 16);
+  plus.setAttribute('aria-label', t('drawingSettings.color'));
+  plus.addEventListener('click', () => { if (typeof custom.showPicker === 'function') { try { custom.showPicker(); return; } catch { /* Fall back to the native input. */ } } custom.click(); });
+  customRow.append(plus, custom, text);
+  const label = document.createElement('div'); label.className = 'tcw-palette-label'; label.textContent = t('drawingSettings.opacity');
+  const alphaRow = document.createElement('div'); alphaRow.className = 'tcw-palette-alpha';
+  alphaRow.append(opacity, percent);
+  panel.append(grid, customRow, label, alphaRow); mark();
+  return panel;
+}
+export function colorInput(value: string, onInput: (value: string) => void, t: Translator = EN_TRANSLATOR): HTMLInputElement {
   const input = document.createElement('input');
   input.type = 'color';
   input.className = 'tcw-indi-color';
-  input.value = toHex(value);
-  input.addEventListener('input', () => onInput(input.value));
+  setColorInputValue(input, value);
+  input.addEventListener('input', () => { setColorInputValue(input, input.value); onInput(input.value); });
+  input.setAttribute('aria-haspopup', 'dialog');
+  input.setAttribute('aria-expanded', 'false');
+  let active: HTMLDivElement | null = null;
+  input.addEventListener('click', e => {
+    // On browsers without a top-layer popover keep the native colour picker.
+    if (typeof HTMLElement.prototype.showPopover !== 'function') return;
+    e.preventDefault();
+    if (active?.matches(':popover-open')) { active.hidePopover(); return; }
+    const saved = colorValues.get(input) ?? input.value;
+    const current = toHex(saved) === input.value ? saved : input.value;
+    const panel = buildColorPalette(current, v => { setColorInputValue(input, v); onInput(v); }, t);
+    panel.setAttribute('popover', 'auto'); panel.classList.add('tcw-palette-popover');
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', input.getAttribute('aria-label') ?? t('drawingSettings.color'));
+    input.insertAdjacentElement('afterend', panel);
+    active = panel;
+    panel.addEventListener('pointerdown', ev => ev.stopPropagation());
+    panel.addEventListener('click', ev => ev.stopPropagation());
+    panel.addEventListener('toggle', () => {
+      if (panel.matches(':popover-open')) return;
+      panel.remove();
+      if (active === panel) { active = null; input.setAttribute('aria-expanded', 'false'); }
+    });
+    panel.showPopover(); input.setAttribute('aria-expanded', 'true');
+    const a = input.getBoundingClientRect(), b = panel.getBoundingClientRect();
+    panel.style.left = Math.max(4, Math.min(a.left, window.innerWidth - b.width - 4)) + 'px';
+    panel.style.top = Math.max(4, Math.min(a.bottom + 4 + b.height <= window.innerHeight ? a.bottom + 4 : a.top - b.height - 4, window.innerHeight - b.height - 4)) + 'px';
+    panel.querySelector<HTMLElement>('[aria-pressed="true"], .tcw-palette-swatch')?.focus();
+  });
   return input;
 }
 
@@ -137,7 +254,10 @@ function readByBrowser(color: string): string | null {
 /** The alpha of a colour (1 for `#rgb` / `#rrggbb`). */
 export function colorAlpha(color: unknown): number {
   if (typeof color !== 'string') return 1;
-  const m = /^rgba\([^)]*,\s*([\d.]+)\s*\)$/i.exec(color.trim());
+  const value = color.trim();
+  if (/^#[0-9a-f]{8}$/i.test(value)) return parseInt(value.slice(7), 16) / 255;
+  if (/^#[0-9a-f]{4}$/i.test(value)) return parseInt(value[4] + value[4], 16) / 255;
+  const m = /^rgba\([^)]*,\s*([\d.]+)\s*\)$/i.exec(value);
   return m ? Math.max(0, Math.min(1, Number(m[1]))) : 1;
 }
 

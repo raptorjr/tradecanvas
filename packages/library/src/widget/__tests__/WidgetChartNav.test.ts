@@ -125,3 +125,24 @@ describe('WidgetChartNav', () => {
     release(button('scrollLeft'));
   });
 });
+
+it('shows a separate latest button only while historical bars are on screen, and removes it on destroy', () => {
+  nav.destroy();
+  let offscreen = false;
+  const latest = vi.fn(() => { offscreen = false; });
+  nav = new WidgetChartNav(host, { ...actions, latest, latestOffscreen: () => offscreen }, EN_TRANSLATOR);
+  const btn = host.querySelector<HTMLButtonElement>('[data-nav="latest"]')!;
+  expect(btn.hidden).toBe(true);
+  offscreen = true; nav.refreshLatest();
+  expect(btn.hidden).toBe(false);
+  expect(btn.title).toBe('Go to latest bar');
+  expect(btn.style.left).toBe('592px');
+  expect(btn.style.top).toBe('292px');
+  host.dispatchEvent(pointer('pointerleave', 'mouse', false));
+  expect(btn.hidden).toBe(false);
+  btn.click();
+  expect(latest).toHaveBeenCalledTimes(1);
+  expect(btn.hidden).toBe(true);
+  nav.destroy();
+  expect(host.querySelector('[data-nav="latest"]')).toBeNull();
+});

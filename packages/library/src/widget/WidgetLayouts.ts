@@ -26,6 +26,8 @@ export interface LayoutsHost {
   applySettings: ChartWidget['chartSettings']['applySettings'];
   readonly chart: ChartWidget['chart'];
   readonly chosenTimeframe: ChartWidget['chosenTimeframe'];
+  isIndicatorLegendCollapsed: ChartWidget['isIndicatorLegendCollapsed'];
+  setIndicatorLegendCollapsed: ChartWidget['setIndicatorLegendCollapsed'];
   claimSettings: ChartWidget['chartSettings']['claimSettings'];
   readonly destroyed: ChartWidget['destroyed'];
   displayTimezone: ChartWidget['displayTimezone'];
@@ -164,6 +166,7 @@ export class WidgetLayouts {
       chart,
       // All of them, not only those changed: the layout opens as it was saved.
       settings: pickSettings(settings, LAYOUT_LEAVES),
+      indicatorLegendCollapsed: this.host.isIndicatorLegendCollapsed(),
     };
   }
 
@@ -186,6 +189,7 @@ export class WidgetLayouts {
     this.host.claimSettings(Object.keys(settings) as (keyof ChartSettingsState)[]);
     this.host.applySettings(settings);
     this.host.syncIndicatorsFromChart();
+    if (typeof content.indicatorLegendCollapsed === 'boolean') this.host.setIndicatorLegendCollapsed(content.indicatorLegendCollapsed);
     this.host.updateUI();
     this.host.settings?.refresh(this.host.shownSettings(), this.host.state.chartType);
     if (content.chart?.hostReplayView) {

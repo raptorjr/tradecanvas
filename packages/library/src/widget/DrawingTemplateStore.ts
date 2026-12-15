@@ -125,20 +125,31 @@ export class DrawingTemplateStore {
  */
 export class DrawingDefaultsStore {
   private defaults: Partial<Record<DrawingToolType, DrawingOptions>> = {};
+  private styles: Partial<Record<DrawingToolType, Partial<DrawingStyle>>> = {};
 
   constructor(
     private storageKey = 'tcw:drawing-defaults',
     private storage: KeyValueStorage | null = defaultStorage(),
-  ) {
+  ) { this.load(); }
+
+  private load(): void {
     try {
       const raw = this.storage?.getItem(this.storageKey);
-      const parsed: unknown = raw ? JSON.parse(raw) : null;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        for (const [type, options] of Object.entries(parsed)) {
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const byTool: unknown = parsed?.v === 2 ? parsed.options : parsed;
+      if (byTool && typeof byTool === 'object' && !Array.isArray(byTool)) {
+        this.defaults = {};
+        for (const [type, options] of Object.entries(byTool)) {
           if (options && typeof options === 'object' && !Array.isArray(options)) {
             this.defaults[type as DrawingToolType] = options as DrawingOptions;
           }
         }
+      }
+      const rawStyles: unknown = parsed?.v === 2 ? parsed.styles : null;
+      if (rawStyles && typeof rawStyles === 'object' && !Array.isArray(rawStyles)) {
+        this.styles = {};
+        for (const [type, style] of Object.entries(rawStyles)) this.styles[type as DrawingToolType] = sanitizeStyle(style);
       }
     } catch {
       // Corrupt or unavailable storage — no defaults.
@@ -149,12 +160,19 @@ export class DrawingDefaultsStore {
     return structuredClone(this.defaults);
   }
 
+  allStyles(): Partial<Record<DrawingToolType, Partial<DrawingStyle>>> {
+    return structuredClone(this.styles);
+  }
+
   /** Remember a tool's default options; null forgets them. */
-  set(type: DrawingToolType, options: DrawingOptions | null): void {
+  set(type: DrawingToolType, options: DrawingOptions | null, style?: Partial<DrawingStyle>): void {
+    // Another pane may have saved a different tool since this store opened.
+    this.load();
     if (options && Object.keys(options).length > 0) this.defaults[type] = structuredClone(options);
     else delete this.defaults[type];
+    if (style) this.styles[type] = sanitizeStyle(style);
     try {
-      this.storage?.setItem(this.storageKey, JSON.stringify(this.defaults));
+      this.storage?.setItem(this.storageKey, JSON.stringify({ v: 2, options: this.defaults, styles: this.styles }));
     } catch {
       // Storage full or blocked — keep the in-memory copy.
     }

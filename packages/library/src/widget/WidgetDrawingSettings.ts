@@ -14,6 +14,7 @@ import { WidgetContextMenu, type ContextMenuEntry } from './WidgetContextMenu.js
 import type { DrawingStyleTemplate } from './DrawingTemplateStore.js';
 import { renderCoordinatesTab, renderStyleTab, renderTextTab, type TextLayout } from './drawingSettingsTabs.js';
 import { renderVisibilityTab } from './indicatorSettingsTabs.js';
+import type { WallTimeInputPreferences } from './wallTimeInput.js';
 
 /** The drawing a settings dialog edits. */
 export interface DrawingSettingsTarget {
@@ -62,8 +63,9 @@ export interface DrawingSettingsCallbacks {
   /** An edit, shown on the chart at once. */
   onChange: (id: string, patch: DrawingSettingsPatch) => void;
   /** OK keeps the edits; Cancel, Escape or the close button put the drawing back. */
-  onEnd: (id: string, cancel: boolean) => void;
+  onEnd: (id: string, cancel: boolean, changedStyle?: Partial<DrawingStyle>) => void;
   /** An anchor's time as the date and time fields show it (the chart's zone), and back. */
+  inputPreferences?: () => WallTimeInputPreferences | undefined;
   toWallTime: (time: number) => { date: string; time: string };
   fromWallTime: (date: string, time: string) => number | null;
   /** A price on the market's grid; the Coordinates tab shows and takes prices on it. */
@@ -71,7 +73,7 @@ export interface DrawingSettingsCallbacks {
   /** The market's smallest price step, for the price fields' arrows. */
   priceStep?: () => number;
   /** Make these the options new drawings of the tool start with. */
-  onSaveDefault?: (type: DrawingToolType, options: DrawingOptions) => void;
+  onSaveDefault?: (type: DrawingToolType, options: DrawingOptions, style: Partial<DrawingStyle>) => void;
   /** Saved templates: listed and deleted in the Template menu, and "Save as template…" (which asks for a name). */
   templates?: {
     list: (type: DrawingToolType) => DrawingStyleTemplate[];
@@ -234,7 +236,18 @@ export class WidgetDrawingSettings {
     this.target = null;
     this.menu?.close();
     this.backdrop.hidden = true;
-    this.callbacks.onEnd(target.id, cancel);
+    const changedStyle: Partial<DrawingStyle> = {};
+    if (!cancel) {
+      // Only appearance fields deliberately edited in this dialog become
+      // future tool preferences. Never copy text or coordinates.
+      const fields = ['color', 'lineWidth', 'lineStyle', 'fillColor', 'textColor', 'textBackground'] as const;
+      for (const field of fields) {
+        if (this.style[field] !== target.style[field] && this.style[field] !== undefined) {
+          Object.assign(changedStyle, { [field]: this.style[field] });
+        }
+      }
+    }
+    this.callbacks.onEnd(target.id, cancel, changedStyle);
     if (this.returnFocus?.isConnected) this.returnFocus.focus();
     this.returnFocus = null;
   }
@@ -339,6 +352,7 @@ export class WidgetDrawingSettings {
         break;
       case 'coordinates':
         renderCoordinatesTab(this.bodyEl, this.anchors, {
+          inputPreferences: this.callbacks.inputPreferences?.(),
           toWallTime: this.callbacks.toWallTime,
           fromWallTime: this.callbacks.fromWallTime,
           roundPrice: this.callbacks.roundPrice,
@@ -425,7 +439,7 @@ export class WidgetDrawingSettings {
     // From the button's top: in the footer there is no room below, so it opens above the button.
     this.menu.open(entries, at.left - box.left, at.top - box.top, (id) => {
       if (id === 'save') store?.save({ type: target.type, style: { ...this.style }, options: structuredClone(this.options) });
-      else if (id === 'default') this.callbacks.onSaveDefault?.(target.type, structuredClone(this.options));
+      else if (id === 'default') this.callbacks.onSaveDefault?.(target.type, structuredClone(this.options), { ...this.style });
       else if (id === 'reset') this.resetOptions();
       else if (id.startsWith(TEMPLATE_ID)) this.applyTemplate(savedAt(id));
     }, this.templateBtn, (id) => {
@@ -439,7 +453,14 @@ export class WidgetDrawingSettings {
     if (!template || !target) return;
     if (Object.keys(template.style).length > 0) this.setStyle(template.style);
     // Templates come from storage: only options the tool takes apply.
-    if (template.options) this.setOptions(sanitizeDrawingOptions(target.defs, template.options));
+    if (template.options) {
+      const clean = sanitizeDrawingOptions(target.defs, template.options);
+      for (const [key, def] of Object.entries(target.defs)) {
+        const earlier = def.savedBooleanFrom === undefined ? undefined : clean[def.savedBooleanFrom];
+        if (!(key in clean) && typeof earlier === 'boolean') clean[key] = earlier;
+      }
+      this.setOptions(clean);
+    }
     this.renderBody();
   }
 

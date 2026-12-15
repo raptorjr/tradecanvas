@@ -185,6 +185,7 @@ export const TR_MESSAGES: WidgetMessages = {
   'nav.zoomOut': 'Uzaklaştır',
   'nav.scrollLeft': 'Sola kaydır',
   'nav.scrollRight': 'Sağa kaydır',
+  'nav.latest': 'Son muma git',
   'nav.reset': 'Grafik görünümünü sıfırla',
 
   // Screen readers

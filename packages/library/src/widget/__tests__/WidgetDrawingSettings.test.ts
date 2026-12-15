@@ -65,7 +65,7 @@ beforeEach(() => {
     onEnd: (id, cancel) => calls.end.push([id, cancel]),
     toWallTime: (time) => ({ date: '2026-01-02', time: `00:0${time / 1000}` }),
     fromWallTime: (date, time) => (date === '2026-01-03' ? 3000 : time === '00:05' ? 5000 : null),
-    onSaveDefault: (type, options) => calls.defaults.push([type, options]),
+    onSaveDefault: (type, options, style) => calls.defaults.push([type, options, style]),
     templates: {
       list: (type) => store.list(type),
       save: (look) => calls.saved.push(look),
@@ -390,12 +390,12 @@ describe('WidgetDrawingSettings: Template, Cancel and OK', () => {
     expect(store.list('fibRetracement').map((t) => t.name)).toEqual(['Thin']);
   });
 
-  it('resets the options, or keeps them as the tool’s default', () => {
+  it('saves the current options and style as the tool’s default and can reset the drawing options', () => {
     dialog.open(fib());
     row('Extend left').querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     footer('template').click();
     menuItems().find((b) => b.textContent === 'Save as default')!.click();
-    expect(calls.defaults).toEqual([['fibRetracement', { ...fib().options, extendLeft: true }]]);
+    expect(calls.defaults).toEqual([['fibRetracement', { ...fib().options, extendLeft: true }, fib().style]]);
     footer('template').click();
     menuItems().find((b) => b.textContent === 'Reset to defaults')!.click();
     expect(calls.change.at(-1)).toEqual({ options: fib().options });
