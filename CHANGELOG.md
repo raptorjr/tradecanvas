@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Scheduled chart marks can opt into folder badges, priority-based cluster colour and future time slots. Hosts can request an extrapolated visible time range for scheduled events.
+
 - Opt-in `features.touchDrawingHold` makes quick swipes on existing drawings pan instead; hold to move or resize. Mouse and native trading gestures retain their existing behavior.
 
 - Host quick pickers can read and edit the chart widget's native timeframe favourites without switching the active interval.

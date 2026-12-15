@@ -4085,7 +4085,7 @@ export class Chart {
    * of the series drawn (a Renko chart's bricks, not the bars under them).
    * Null without data.
    */
-  getVisibleTimeRange(): { from: number; to: number } | null {
+  getVisibleTimeRange(includeFuture = false): { from: number; to: number } | null {
     const data = this.getDisplayData();
     if (data.length === 0) return null;
     // The bars whose middles are inside the plot (the viewport's range keeps a bar more each side to draw).
@@ -4094,7 +4094,12 @@ export class Chart {
     if (unit <= 0) return null;
     const first = Math.ceil((offset - barWidth / 2) / unit);
     const last = Math.floor((offset + chartRect.width - barWidth / 2) / unit);
-    const at = (index: number) => data[Math.max(0, Math.min(data.length - 1, index))].time;
+    const at = (index: number) => {
+      if (includeFuture && this.isTimeAligned() && index >= data.length && data.length > 1) {
+        return xToTime(chartRect.x + index * unit - offset + barWidth / 2, { ...this.viewport.getState(), data });
+      }
+      return data[Math.max(0, Math.min(data.length - 1, index))].time;
+    };
     return { from: at(first), to: at(Math.max(first, last)) };
   }
 
