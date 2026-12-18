@@ -4,6 +4,42 @@ Notes for coding agents (and the people driving them) who change this repo.
 People start with [CONTRIBUTING.md](CONTRIBUTING.md); this file holds the same
 rules plus the ones that only show up as a failing check.
 
+## This fork (raptorjr/tradecanvas): read first
+
+This repository is the owner's own working fork of
+[bonguynvan/tradecanvas](https://github.com/bonguynvan/tradecanvas). Its
+purpose is to add what [RR Metrics](https://github.com/raptorjr/rrmetrics)
+needs. Anyone may use it, but it is not maintained as a contribution to
+upstream. Where this section differs from the rest of this file, this
+section wins.
+
+- **Nothing goes upstream.** Never open a pull request or issue against
+  bonguynvan/tradecanvas. Branch off the fork's latest `main` and open pull
+  requests into the fork's `main`. Syncing from upstream is the owner's call.
+- **Upstream paperwork is optional.** Changesets, `CHANGELOG.md` entries, docs
+  pages in the other five languages and README headline updates are not
+  required here. Add them only when the owner asks, or when a check needs them.
+- **What a check enforces still applies.** CI fails without it: generated
+  docs regenerated with `pnpm docs:gen`, widget strings in all 30 locale files,
+  no emoji icons, Svelte-safe docs pages, compiling skill examples, and doc
+  comments on fields. The English docs page for a new option, method, event or
+  style key is still expected, because the generated docs and MCP catalog read
+  from it.
+- **How RR Metrics consumes the fork.** RR Metrics pins an exact fork commit
+  through the pkg.pr.new package the *Continuous Releases* check publishes
+  (`https://pkg.pr.new/raptorjr/tradecanvas/@tradecanvas/chart@<sha>`). A
+  change is not usable in RR Metrics until its commit is on `main` and RR
+  Metrics is updated to that SHA. Keep RR Metrics-specific execution, accounts
+  and data access out of this library. Generic chart capabilities belong here.
+- **Tests on Babylon.** `.github/workflows/babylon-tests.yml` (fork only) runs
+  every CI check plus `pnpm audit:scenes` on the owner's self-hosted runner.
+  Push the commit to a `babylon-test/<topic>` branch, read the result and logs
+  through the GitHub API, and look at the `babylon-audit-scenes` artifact. This
+  satisfies the scene-audit and real-browser requirement for widget and engine
+  changes; say in the pull request that it passed on Babylon. Never add a
+  `pull_request` trigger or a `self-hosted` job to any other workflow. This is
+  a public fork, and outside code must never reach the runner.
+
 **Using TradeCanvas in an app, not changing it? This is the wrong file.** What
 the library gives a coding agent is:
 
