@@ -1,0 +1,65 @@
+name: Fork npm build
+
+# Fork only (raptorjr/tradecanvas): publishes this fork's commons, core and
+# chart as @raptorjr/tradecanvas-* for RR Metrics. Run by hand from main.
+# It never publishes the upstream @tradecanvas packages.
+#
+# First run: add an npm access token as the NPM_TOKEN secret. Once the three
+# packages exist, give each a trusted publisher on npmjs.com (this repo,
+# fork-npm.yml) and delete the secret; the run then publishes with OIDC.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  # Installing and building run the dependencies' own code, so this job
+  # holds no right to publish.
+  pack:
+    if: github.repository == 'raptorjr/tradecanvas' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @tradecanvas/commons --filter @tradecanvas/core --filter @tradecanvas/chart build
+      - run: node scripts/fork-publish.mjs pack .tmp/fork-npm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fork-npm
+          path: .tmp/fork-npm
+          retention-days: 7
+
+  # Uploads the tarballs only: no install, no build, no workspace code.
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/fork-publish.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5 or later.
+      - run: npm install -g npm@^11.5.1
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-npm
+          path: .tmp/fork-npm
+      - run: node scripts/fork-publish.mjs publish .tmp/fork-npm --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

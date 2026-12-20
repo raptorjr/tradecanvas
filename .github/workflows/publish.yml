@@ -22,7 +22,9 @@ jobs:
   # Its commit starts no run of its own (a push by this token never does): the
   # jobs below go on from it, at the commit it gives them.
   version:
-    if: github.ref == 'refs/heads/main'
+    # Fork guard: upstream's release only ever runs in upstream. This fork
+    # publishes its own builds with fork-npm.yml.
+    if: github.repository == 'bonguynvan/tradecanvas' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -48,7 +50,7 @@ jobs:
   pack:
     needs: version
     # A run by hand from another branch would publish, tag and release from it.
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'bonguynvan/tradecanvas' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read

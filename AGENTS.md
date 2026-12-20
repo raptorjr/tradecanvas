@@ -31,6 +31,14 @@ section wins.
   change is not usable in RR Metrics until its commit is on `main` and RR
   Metrics is updated to that SHA. Keep RR Metrics-specific execution, accounts
   and data access out of this library. Generic chart capabilities belong here.
+- **Fork npm builds.** `.github/workflows/fork-npm.yml` (run by hand from
+  `main`) publishes commons, core and chart as `@raptorjr/tradecanvas-*` at
+  version `<chart version>-rr.<sha>`, through `scripts/fork-publish.mjs`. RR
+  Metrics installs them with npm aliases, so its imports stay
+  `@tradecanvas/...`. They are quiet on purpose: no keywords, a README that
+  points to the upstream package, and the MIT LICENSE. Never publish to the
+  upstream `@tradecanvas` scope; upstream's `publish.yml` is guarded to run
+  only in bonguynvan/tradecanvas.
 - **Tests on Babylon.** `.github/workflows/babylon-tests.yml` (fork only) runs
   every CI check plus `pnpm audit:scenes` on the owner's self-hosted runner.
   Push the commit to a `babylon-test/<topic>` branch, read the result and logs
