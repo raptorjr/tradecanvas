@@ -30,7 +30,9 @@ const REGISTRY = 'https://registry.npmjs.org';
 const LIVE_WAIT_MS = 10000;
 const LIVE_TRIES = 60;
 
-const root = resolve(import.meta.dirname, '..');
+// FORK_ROOT lets the workflow pack another checkout (an exact commit that
+// may predate this script) while running this script from main.
+const root = resolve(process.env.FORK_ROOT || resolve(import.meta.dirname, '..'));
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
 const forkName = (name) => `${SCOPE}/tradecanvas-${name}`;
 const upstreamName = (name) => `@tradecanvas/${name}`;
