@@ -14,6 +14,11 @@ on:
         description: 'Full 40-character fork commit to publish (empty: main). RR Metrics pins one exact commit, which may be on a branch.'
         required: false
         default: ''
+      token:
+        description: 'Use the NPM_TOKEN secret if set. Off: trusted publishing (OIDC) only, to prove it works before the token is deleted.'
+        type: boolean
+        required: false
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}
@@ -91,4 +96,4 @@ jobs:
           path: .tmp/fork-npm
       - run: node scripts/fork-publish.mjs publish .tmp/fork-npm --provenance
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ inputs.token && secrets.NPM_TOKEN || '' }}
