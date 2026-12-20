@@ -25,20 +25,24 @@ section wins.
   comments on fields. The English docs page for a new option, method, event or
   style key is still expected, because the generated docs and MCP catalog read
   from it.
-- **How RR Metrics consumes the fork.** RR Metrics pins an exact fork commit
-  through the pkg.pr.new package the *Continuous Releases* check publishes
-  (`https://pkg.pr.new/raptorjr/tradecanvas/@tradecanvas/chart@<sha>`). A
-  change is not usable in RR Metrics until its commit is on `main` and RR
-  Metrics is updated to that SHA. Keep RR Metrics-specific execution, accounts
-  and data access out of this library. Generic chart capabilities belong here.
-- **Fork npm builds.** `.github/workflows/fork-npm.yml` (run by hand from
-  `main`) publishes commons, core and chart as `@raptorjr/tradecanvas-*` at
-  version `<chart version>-rr.<sha>`, through `scripts/fork-publish.mjs`. RR
-  Metrics installs them with npm aliases, so its imports stay
-  `@tradecanvas/...`. They are quiet on purpose: no keywords, a README that
-  points to the upstream package, and the MIT LICENSE. Never publish to the
-  upstream `@tradecanvas` scope; upstream's `publish.yml` is guarded to run
-  only in bonguynvan/tradecanvas.
+- **How RR Metrics consumes the fork.** RR Metrics installs exact fork
+  commits from npm as `@raptorjr/tradecanvas-chart` and `-core` at
+  `<chart version>-rr.<sha>`, through npm aliases, so its imports stay
+  `@tradecanvas/...`. The pinned commit may be on a branch, not `main`. To
+  ship a change: merge it (or pick the exact commit), then start
+  `.github/workflows/fork-npm.yml` through the API with that full SHA
+  (`gh api -X POST repos/raptorjr/tradecanvas/actions/workflows/fork-npm.yml/dispatches -f ref=main -f 'inputs[commit]=<sha>'`),
+  wait for the run, then update both aliases in RR Metrics to the same
+  version. The agent does this; the owner does not need to start runs.
+  Versions already on npm are skipped. Keep RR Metrics-specific execution,
+  accounts and data access out of this library. Generic chart capabilities
+  belong here.
+- **Fork npm builds.** `fork-npm.yml` builds the requested commit and runs
+  `scripts/fork-publish.mjs` from `main`. The packages are quiet on purpose:
+  no keywords, a README that points to the upstream package, and the MIT
+  LICENSE. Never publish to the upstream `@tradecanvas` scope; upstream's
+  `publish.yml` is guarded to run only in bonguynvan/tradecanvas. pkg.pr.new
+  previews still exist but RR Metrics no longer uses them.
 - **Tests on Babylon.** `.github/workflows/babylon-tests.yml` (fork only) runs
   every CI check plus `pnpm audit:scenes` on the owner's self-hosted runner.
   Push the commit to a `babylon-test/<topic>` branch, read the result and logs
