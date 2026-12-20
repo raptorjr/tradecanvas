@@ -4,6 +4,7 @@ import { drawingAxisSpan } from '../axisSpan.js';
 import { DrawingManager } from '../DrawingManager.js';
 import { TrendLineTool } from '../tools/TrendLine.js';
 import { HorizontalLineTool } from '../tools/HorizontalLine.js';
+import { HorizontalRayTool } from '../tools/HorizontalRay.js';
 import { VerticalLineTool } from '../tools/VerticalLine.js';
 import { drawing, unitViewport } from './fixtures.js';
 
@@ -41,6 +42,7 @@ describe('DrawingManager.axisSpans', () => {
     manager = new DrawingManager();
     manager.register(new TrendLineTool());
     manager.register(new HorizontalLineTool());
+    manager.register(new HorizontalRayTool());
     manager.register(new VerticalLineTool());
   });
 
@@ -85,4 +87,25 @@ describe('DrawingManager.axisSpans', () => {
     expect(span.prices.at(-1)).toBeCloseTo(80);
     expect(span.times.length).toBe(2);
   });
+});
+
+it('keeps horizontal line/ray axis labels independent and migrates legacy hidden prices', () => {
+  for (const tool of [new HorizontalLineTool(), new HorizontalRayTool()]) {
+    const manager = new DrawingManager();
+    manager.register(tool);
+    const d = drawing(tool.descriptor.type, [{ time: 10, price: 30 }], { id: 'a' });
+    manager.setDrawings([{ ...d, options: { showPrice: false } }]);
+    expect(manager.axisSpans(unitViewport)).toEqual([]);
+    manager.setDrawingOptions('a', { showPriceOnAxis: true });
+    expect(manager.getDrawingOptions('a')).toMatchObject({ showPrice: false, showPriceOnAxis: true });
+    expect(manager.axisSpans(unitViewport)).toHaveLength(1);
+    manager.setDrawingOptions('a', { showPrice: true, showPriceOnAxis: false });
+    expect(manager.axisSpans(unitViewport)).toEqual([]);
+    manager.select('a');
+    expect(manager.axisSpans(unitViewport)).toEqual([]);
+    manager.setDrawings([d]);
+    manager.setDrawingOptions('a', { showPrice: false });
+    expect(manager.getDrawingOptions('a')).toMatchObject({ showPrice: false, showPriceOnAxis: true });
+    expect(manager.axisSpans(unitViewport)).toHaveLength(1);
+  }
 });

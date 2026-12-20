@@ -66,11 +66,17 @@ describe('DrawingManager drawing options', () => {
   });
 
   it('gives drawings made with the pointer the tool’s defaults', () => {
+    const prior = line();
+    const priorStyle = manager.getDrawings().find(d => d.id === prior)?.style;
     manager.setToolDefaults('trendLine', { extendRight: true });
+    manager.setToolStyle('trendLine', { color: '#ff0000', lineWidth: 3, lineStyle: 'dashed' });
     manager.setActiveTool('trendLine');
     manager.onPointerDown({ x: 105, y: 50 }, unitViewport);
     manager.onPointerDown({ x: 205, y: 30 }, unitViewport);
-    expect(manager.getDrawings()[0].options).toEqual({ extendRight: true });
+    const drawn = manager.getDrawings().find(d => d.id !== prior);
+    expect(drawn?.options).toEqual({ extendRight: true });
+    expect(drawn?.style).toMatchObject({ color: '#ff0000', lineWidth: 3, lineStyle: 'dashed' });
+    expect(manager.getDrawings().find(d => d.id === prior)?.style).toEqual(priorStyle);
   });
 
   it('drops invalid options from loaded drawings', () => {

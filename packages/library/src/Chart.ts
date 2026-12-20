@@ -50,7 +50,7 @@ import type { ResolvedLayout, ChartStyleKey, ChartStyleOverrides, ChartStyleOver
 import { readChartTypeOptions, tickBarCount, barTimeUnit, readChartStyleOverrides, readIndicatorPlotStyles, readPaneStyle } from '@tradecanvas/commons';
 import { PriceLines, type BidAsk, SymbolSeriesStore, CompareSymbolIndicator, CompareSymbolPaneIndicator, SpreadIndicator, CorrelationCoefficientIndicator, CorrelationLogIndicator, axisTimes, HiLoRenderer, PointAndFigureRenderer, isPriceLevelAlert, loadWebGL, gpuContextsLeft, whenGpuContextFree, idleCssCursor, isCrosshairCursor } from '@tradecanvas/core';
 import type { GpuRenderer, RendererMode } from '@tradecanvas/core';
-import { indicatorWorkerPool, INDICATOR_WORKER_MIN_BARS, THEME_LOOK_KEYS, valuePlots, panelScale, panelScaleTexts, panelTagText, type IndicatorWorkerLease } from '@tradecanvas/core';
+import { indicatorWorkerPool, INDICATOR_WORKER_MIN_BARS, THEME_LOOK_KEYS, valuePlots, panelScaleTexts, panelTagText, type IndicatorWorkerLease } from '@tradecanvas/core';
 import { regularHoursFilter } from './regularHours.js';
 import { ChartA11y } from './chartA11y.js';
 import { barDateZone, barsAreDaily, zonedDateFormatter } from '@tradecanvas/commons';
@@ -265,7 +265,7 @@ export class Chart {
   private lastEmittedBarWidth: number | null = null;
   private chartLegend: ChartLegend;
   /** What a host lays under the legend (`setLegendStack`), for drawing labels to keep clear of. */
-  private legendStack: { width: number; height: number } | null = null;
+  private legendStack: { width: number; height: number; folded: boolean } | null = null;
   private watermark: Watermark;
   private barCountdown: BarCountdown;
   /**
@@ -476,6 +476,8 @@ export class Chart {
       zooming: f.zooming ?? true,
       crosshair: f.crosshair ?? true,
       crosshairTooltip: f.crosshairTooltip ?? true,
+      pinnedTooltip: f.pinnedTooltip ?? true,
+      touchDrawingHold: f.touchDrawingHold ?? false,
       keyboard: f.keyboard ?? true,
       priceAxis: f.priceAxis ?? true,
       timeAxis: f.timeAxis ?? true,
@@ -722,7 +724,7 @@ export class Chart {
         }
 
         // Emit for external consumers
-        this.eventBus.emit('crosshairMove', { point, bar, barIndex, ...(time !== undefined ? { time } : {}), ...(prevClose !== undefined ? { prevClose } : {}) });
+        this.eventBus.emit('crosshairMove', { point, bar, barIndex, ...(inPlot && this.crosshairHandler.getCursor() !== 'arrow' ? { price: yToPrice(point.y, vs) } : {}), ...(time !== undefined ? { time } : {}), ...(prevClose !== undefined ? { prevClose } : {}) });
       } else {
         this.crosshairTooltip.hide();
         this.chartLegend.setHoverBar(null);
@@ -736,6 +738,10 @@ export class Chart {
 
     // Chart legend (OHLCV overlay)
     this.chartLegend = new ChartLegend();
+    this.indicatorEngine.setLegendBottomReader(() => this.getLegendBottom() + (this.legendStack?.height ?? 0));
+    this.indicatorEngine.setFoldedLegendReader(() => this.legendStack?.folded ? {
+      right: this.getPlotRect().x + this.legendStack.width, top: this.getLegendBottom(),
+    } : undefined);
     this.chartLegend.setChartType(this.options.chartType);
     this.chartLegend.setLocale(this.numberLocale);
     this.chartLegend.setSpacing(legendSpacing(spacing));
@@ -953,6 +959,7 @@ export class Chart {
 
     // Interaction
     this.interactionManager = new InteractionManager(container);
+    this.interactionManager.setTouchDrawingHold(this.features.touchDrawingHold);
     if (this.features.panning) {
       // Decides per gesture when a drag also moves the price scale.
       const verticalGate = new VerticalPanGate();
@@ -1083,26 +1090,7 @@ export class Chart {
     this.interactionManager.setPaneResizeHandler(paneResize);
     // Alt-click pins the OHLC tooltip at the bar under the cursor. Hitting
     // it a second time on the same bar unpins.
-    this.interactionManager.setAltClickHandler((pos) => {
-      const data = this.getDisplayData();
-      if (data.length === 0) return;
-      const vp = this.viewport.getState();
-      const barUnit = vp.barWidth + vp.barSpacing;
-      const idx = Math.round((vp.offset + pos.x) / barUnit);
-      if (idx < 0 || idx >= data.length) return;
-      if (this.pinnedTooltip.isPinned() && this.pinnedTooltip.getPinnedIndex() === idx) {
-        this.pinnedTooltip.unpin();
-      } else {
-        this.pinnedTooltip.pin(data[idx], idx, this.themeManager.getTheme(), barTimeUnit(data), barsAreDaily(data) === true);
-      }
-      this.pinnedTooltip.reposition(
-        this.viewport.getState(),
-        this.series.bars()[idx] ?? null,
-        idx,
-        this.themeManager.getTheme(),
-      );
-      this.engine.requestRender(LayerType.Overlay);
-    });
+    this.updatePinnedTooltipInteraction();
 
     // A mark's badge reacts to the pointer always (it shows what it marks);
     // a signal marker when someone listens. A badge is over a marker under it.
@@ -2377,10 +2365,10 @@ export class Chart {
    * `getLegendBottom()` down, in CSS px: drawing labels keep clear of it as
    * they keep clear of the legend. `null` when nothing is there.
    */
-  setLegendStack(size: { width: number; height: number } | null): void {
-    const next = size && size.width > 0 && size.height > 0 ? { width: size.width, height: size.height } : null;
+  setLegendStack(size: { width: number; height: number; folded?: boolean } | null): void {
+    const next = size && size.width > 0 && size.height > 0 ? { width: size.width, height: size.height, folded: size.folded === true } : null;
     const same = next === this.legendStack
-      || (next !== null && this.legendStack !== null && next.width === this.legendStack.width && next.height === this.legendStack.height);
+      || (next !== null && this.legendStack !== null && next.width === this.legendStack.width && next.height === this.legendStack.height && next.folded === this.legendStack.folded);
     if (same) return;
     this.legendStack = next;
     this.engine.requestRender();
@@ -2393,7 +2381,7 @@ export class Chart {
     const boxes: { x: number; y: number; width: number; height: number }[] = [];
     const width = this.features.legend ? this.chartLegend.getWidth() : 0;
     if (width > 0 && bottom > plot.y) boxes.push({ x: plot.x, y: plot.y, width, height: bottom - plot.y });
-    if (this.legendStack) boxes.push({ x: plot.x, y: bottom, ...this.legendStack });
+    if (this.legendStack) boxes.push({ x: plot.x, y: bottom, width: this.legendStack.width, height: this.legendStack.height });
     return boxes;
   }
 
@@ -2543,6 +2531,11 @@ export class Chart {
 
   getDrawingStyle(): DrawingStyle {
     return this.drawingManager.getActiveStyle();
+  }
+
+  /** @internal Set the style applied to newly drawn objects of a tool. */
+  setDrawingToolStyle(type: DrawingToolType, style: Partial<DrawingStyle>): void {
+    this.drawingManager.setToolStyle(type, style);
   }
 
   getSelectedDrawingId(): string | null {
@@ -4064,6 +4057,16 @@ export class Chart {
     this.updateViewportAndRender();
   }
 
+  /** Whether the latest displayed bar is outside the plot. False for an empty chart. */
+  isLatestBarOffscreen(): boolean {
+    const data = this.getDisplayData();
+    if (!data.length) return false;
+    const { offset, barWidth, barSpacing, chartRect } = this.viewport.getState();
+    if (chartRect.width <= 0 || barWidth + barSpacing <= 0) return false;
+    const x = (data.length - 1) * (barWidth + barSpacing) + barWidth / 2 - offset;
+    return x < 0 || x > chartRect.width;
+  }
+
   scrollToEnd(): void {
     this.viewport.scrollToEnd();
     this.updateViewportAndRender();
@@ -4082,7 +4085,7 @@ export class Chart {
    * of the series drawn (a Renko chart's bricks, not the bars under them).
    * Null without data.
    */
-  getVisibleTimeRange(): { from: number; to: number } | null {
+  getVisibleTimeRange(includeFuture = false): { from: number; to: number } | null {
     const data = this.getDisplayData();
     if (data.length === 0) return null;
     // The bars whose middles are inside the plot (the viewport's range keeps a bar more each side to draw).
@@ -4091,7 +4094,12 @@ export class Chart {
     if (unit <= 0) return null;
     const first = Math.ceil((offset - barWidth / 2) / unit);
     const last = Math.floor((offset + chartRect.width - barWidth / 2) / unit);
-    const at = (index: number) => data[Math.max(0, Math.min(data.length - 1, index))].time;
+    const at = (index: number) => {
+      if (includeFuture && this.isTimeAligned() && index >= data.length && data.length > 1) {
+        return xToTime(chartRect.x + index * unit - offset + barWidth / 2, { ...this.viewport.getState(), data });
+      }
+      return data[Math.max(0, Math.min(data.length - 1, index))].time;
+    };
     return { from: at(first), to: at(Math.max(first, last)) };
   }
 
@@ -4444,17 +4452,24 @@ export class Chart {
   }
 
   /**
-   * Show a time-only crosshair — a vertical line and time label on the bar
-   * that contains `time` — as when mirroring another chart; null clears it.
-   * The legend reads that bar, and `crosshairSync` says which one; no
-   * `crosshairMove` fires, so linked charts don't echo each other.
+   * Enable continuous same-bar price updates for a linked crosshair.
+   * The default reports only changes of the hovered bar.
    */
-  setCrosshairTime(time: number | null): void {
+  setCrosshairPriceTracking(on: boolean): void { this.crosshairHandler.setTrackPrice(on); }
+
+  /**
+   * Mirror another chart's time and optionally absolute price; null clears it.
+   * The legend reads the mirrored bar. No `crosshairMove` fires, so linked
+   * charts do not echo each other.
+   */
+  setCrosshairTime(time: number | null, price: number | null = null): void {
     const data = this.getDisplayData();
     const slot = time === null || data.length === 0 ? null : Math.floor(timestampToBarIndex(time, data));
-    if (slot === this.crosshairHandler.getSyncedSlot()) return;
-    this.crosshairHandler.setSyncedSlot(slot);
-    this.showSyncedBar(slot);
+    const sameSlot = slot === this.crosshairHandler.getSyncedSlot();
+    const nextPrice = slot !== null && price !== null && Number.isFinite(price) ? price : null;
+    if (sameSlot && nextPrice === this.crosshairHandler.getSyncedPrice()) return;
+    this.crosshairHandler.setSyncedSlot(slot, nextPrice);
+    if (!sameSlot) this.showSyncedBar(slot);
     this.engine.requestRender(LayerType.Hover);
   }
 
@@ -6455,6 +6470,34 @@ export class Chart {
     this.engine.requestRender();
   }
 
+  /** Configure pinning without intercepting a disabled long press. */
+  private updatePinnedTooltipInteraction(): void {
+    this.interactionManager.setAltClickHandler(this.features.pinnedTooltip ? (pos) => {
+      const data = this.getDisplayData();
+      if (data.length === 0) return;
+      const vp = this.viewport.getState();
+      const barUnit = vp.barWidth + vp.barSpacing;
+      const idx = Math.round((vp.offset + pos.x) / barUnit);
+      if (idx < 0 || idx >= data.length) return;
+      if (this.pinnedTooltip.isPinned() && this.pinnedTooltip.getPinnedIndex() === idx) {
+        this.pinnedTooltip.unpin();
+      } else {
+        this.pinnedTooltip.pin(data[idx], idx, this.themeManager.getTheme(), barTimeUnit(data), barsAreDaily(data) === true);
+      }
+      this.pinnedTooltip.reposition(
+        this.viewport.getState(),
+        this.series.bars()[idx] ?? null,
+        idx,
+        this.themeManager.getTheme(),
+      );
+      this.engine.requestRender(LayerType.Overlay);
+    } : null);
+    if (!this.features.pinnedTooltip && this.pinnedTooltip.isPinned()) {
+      this.pinnedTooltip.unpin();
+      this.engine.requestRender(LayerType.Overlay);
+    }
+  }
+
   // --- Features ---
 
   /** Get the resolved feature configuration */
@@ -6474,6 +6517,8 @@ export class Chart {
     }
 
     // Apply immediate side-effects
+    if (patch.pinnedTooltip !== undefined) this.updatePinnedTooltipInteraction();
+    if (patch.touchDrawingHold !== undefined) this.interactionManager.setTouchDrawingHold(patch.touchDrawingHold);
     if (patch.crosshair === false || patch.crosshairTooltip === false) {
       this.crosshairTooltip.hide();
     }
@@ -6789,8 +6834,9 @@ export class Chart {
   private paneAxisTexts(): { paneLabels: string[]; paneTags: string[] } {
     if (!this.features.indicators) return { paneLabels: [], paneTags: [] };
     const locale = this.numberLocale;
-    // A pane folded to its header, or flat, writes no scale and no tags: nothing to make room for.
-    const panes = this.buildPanelRenderInfos().filter((p) => p.rect.height > 0 && panelScale(p.viewport) !== null);
+    // A folded pane writes its latest value in the header, not on the axis.
+    // Its header height alone must not reserve space for hidden axis tags.
+    const panes = this.buildPanelRenderInfos().filter((p) => !this.isPaneCollapsed(p.instanceId) && p.viewport.chartRect.height >= 8);
     const paneLabels = panes.flatMap((p) => panelScaleTexts(p.viewport, locale));
     const paneTags = this.features.indicatorValueLabels
       ? panes.flatMap((p) => [p.instanceId, ...(p.members ?? [])]

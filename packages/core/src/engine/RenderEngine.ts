@@ -19,7 +19,8 @@ import { crosshairLooks } from '../interaction/crosshairLooks.js';
 import { crispX, crispY, hLine, vLine } from '../charts/pixelGrid.js';
 import type { PriceAxis } from '../axis/PriceAxis.js';
 import type { TimeAxis } from '../axis/TimeAxis.js';
-import type { CrosshairHandler } from '../interaction/CrosshairHandler.js';
+import { DRAWING_PRICE_TAG_HEIGHT, type CrosshairHandler } from '../interaction/CrosshairHandler.js';
+import type { AxisSpan } from '../drawings/axisSpan.js';
 import type { IndicatorEngine } from '../indicators/IndicatorEngine.js';
 import { valuePlots } from '../indicators/plots.js';
 import type { DrawingRenderer } from '../drawings/DrawingRenderer.js';
@@ -58,6 +59,7 @@ interface AxisTagPlan {
   limits: (number | undefined)[];
   /** By the order of `axisBadgeLines`; undefined when the badges spread among themselves. */
   trading: number[] | undefined;
+  drawing: Map<AxisSpan, number[]>;
 }
 /** A limit tag's price on a theme that names no colours to pick from. */
 const LIMIT_TAG_INK = '#000';
@@ -397,7 +399,8 @@ export class RenderEngine {
     this.renderPanels(c, ctx, panes, plan);
 
     // Where the price axis's tags go, placed together so none covers another.
-    const axisTags = this.axisTagPlan(ctx);
+    const drawingSpans = ctx.drawingAxisSpans !== false && ctx.crosshairHandler ? ctx.drawingRenderer?.axisSpans(viewport) ?? [] : [];
+    const axisTags = this.axisTagPlan(ctx, drawingSpans);
 
     // --- Chart objects: limits, trade zones, drawings, orders, markers, alerts ---
     if (ctx.priceLimits) this.renderPriceLimits(c, viewport, theme, ctx.priceLimits, ctx.formatPrice, axisTags.limits);
@@ -432,15 +435,15 @@ export class RenderEngine {
     ctx.currentPriceLine?.renderTag(c, viewport, theme);
     ctx.timeAxis?.render(c, viewport, theme, data, ctx.timeAxisY);
     this.renderPanelAxes(c, ctx);
-    this.renderDrawingSpans(c, ctx);
+    this.renderDrawingSpans(c, ctx, drawingSpans, axisTags.drawing);
   }
 
   /** The selected (or the drawn) drawing's span on the axes, over their labels and tags. */
-  private renderDrawingSpans(c: CanvasRenderingContext2D, ctx: RenderContext): void {
+  private renderDrawingSpans(c: CanvasRenderingContext2D, ctx: RenderContext, spans: readonly AxisSpan[], placements: ReadonlyMap<AxisSpan, number[]>): void {
     ctx.crosshairHandler?.beginSpans?.();
-    if (ctx.drawingAxisSpans === false || !ctx.drawingRenderer || !ctx.crosshairHandler) return;
-    for (const span of ctx.drawingRenderer.axisSpans(ctx.viewport)) {
-      ctx.crosshairHandler.renderSpan(c, span, ctx.viewport, ctx.theme, ctx.data, ctx.timeAxisY);
+    if (!ctx.crosshairHandler) return;
+    for (const span of spans) {
+      ctx.crosshairHandler.renderSpan(c, span, ctx.viewport, ctx.theme, ctx.data, ctx.timeAxisY, placements.get(span));
     }
   }
 
@@ -694,16 +697,16 @@ export class RenderEngine {
 
   /**
    * The price axis's fixed tags (the last price with its countdown, the
-   * high/low and bid/ask lines, the day's limits, positions and orders) and
+   * high/low and bid/ask lines, the day's limits, positions, orders and drawings) and
    * where each is drawn. With `alignAxisLabels` on, they are moved apart so
    * none covers another, the last price's staying on its line; off, each is
    * on its line, orders and positions spread among themselves as before.
    */
-  private axisTagPlan(ctx: RenderContext): AxisTagPlan {
+  private axisTagPlan(ctx: RenderContext, drawingSpans: readonly AxisSpan[]): AxisTagPlan {
     const { viewport, data } = ctx;
     const { chartRect } = viewport;
     const onPlot = (y: number) => y >= chartRect.y && y <= chartRect.y + chartRect.height;
-    const boxes: (AxisTagBox & { source: 'last' | 'quote' | 'limit' | 'trading'; key: number | PriceLineKind })[] = [];
+    const boxes: (AxisTagBox & { source: 'last' | 'quote' | 'limit' | 'trading' | 'drawing'; key: number | PriceLineKind })[] = [];
     const last = ctx.currentPriceLine?.isVisible() && ctx.theme.style?.lastPrice.visible !== false ? ctx.currentPriceLine.getPrice() : null;
     if (last !== null && last !== undefined && onPlot(priceToY(last, viewport))) {
       // The countdown's strip hangs under the tag: the tags below keep clear of it too.
@@ -724,17 +727,36 @@ export class RenderEngine {
         boxes.push({ y, above: AXIS_LABEL_HEIGHT / 2, below: AXIS_LABEL_HEIGHT / 2, source: 'trading', key: i });
       });
     }
+    const drawingKeys: { span: AxisSpan; index: number }[] = [];
+    const drawing = new Map<AxisSpan, number[]>();
+    if (aligned) {
+      for (const span of drawingSpans) {
+        // The main price axis is distinct from each indicator pane's axis.
+        if (span.viewport !== viewport) continue;
+        drawing.set(span, span.prices.map(price => priceToY(price, viewport)));
+        span.prices.forEach((price, index) => {
+          const y = priceToY(price, viewport);
+          if (!onPlot(y)) return;
+          const key = drawingKeys.push({ span, index }) - 1;
+          boxes.push({ y, above: DRAWING_PRICE_TAG_HEIGHT / 2, below: DRAWING_PRICE_TAG_HEIGHT / 2, source: 'drawing', key });
+        });
+      }
+    }
     const anchor = boxes.findIndex((b) => b.source === 'last');
     const bounds = { top: chartRect.y, bottom: chartRect.y + chartRect.height };
     const at = aligned ? alignAxisTags(boxes, anchor >= 0 ? anchor : null, bounds) : boxes.map((b) => b.y);
 
-    const plan: AxisTagPlan = { fixed: [], quote: new Map(), limits: [], trading: aligned ? [] : undefined };
+    const plan: AxisTagPlan = { fixed: [], quote: new Map(), limits: [], trading: aligned ? [] : undefined, drawing };
     boxes.forEach((b, i) => {
       // One pushed off the plot (NaN) is left out: there is nothing for the others to keep clear of.
       if (!Number.isNaN(at[i])) plan.fixed.push({ y: at[i] + (b.below - b.above) / 2, half: (b.above + b.below) / 2 });
       if (b.source === 'quote') plan.quote.set(b.key as PriceLineKind, at[i]);
       else if (b.source === 'limit') plan.limits[b.key as number] = at[i];
       else if (b.source === 'trading') plan.trading![b.key as number] = at[i];
+      else if (b.source === 'drawing') {
+        const { span, index } = drawingKeys[b.key as number];
+        drawing.get(span)![index] = at[i];
+      }
     });
     if (!aligned) {
       for (const y of ctx.tradingRenderer?.axisTagYs(viewport, ctx.theme) ?? []) {
@@ -757,6 +779,9 @@ export class RenderEngine {
       ? (v: number) => priceScaleText(v, viewport, 2, locale)
       : ctx.formatPrice ?? ((v: number) => formatPrice(v, 2, locale));
     const labels: AxisValueLabel[] = values.map((v) => ({ y: priceToY(v.value, viewport), text: format(v.value), color: v.color }));
+    if (ctx.alignAxisLabels === false) {
+      return labels.filter(({ y }) => y >= chartRect.y && y <= chartRect.y + chartRect.height);
+    }
     return layoutAxisValueLabels(labels, { top: chartRect.y, bottom: chartRect.y + chartRect.height }, fixed);
   }
 
@@ -806,9 +831,22 @@ export class RenderEngine {
       const { min, max } = pv.priceRange;
       // A pane folded to its header has no room for a scale.
       const scale = pr.height > 0 ? panelScale(pv) : null;
-      if (!scale) continue;
-
       const axisX = pr.x + pr.width;
+      if (!scale) {
+        // A folded pane still has its header. Keep its first numerical
+        // output visible there, independently of the crosshair/legend.
+        const latest = ctx.indicatorValueLabels !== false
+          ? [panel.instanceId, ...(panel.members ?? [])].flatMap(id => ctx.indicatorEngine?.getLatestValues(id) ?? [])
+          : [];
+        if (pr.height >= AXIS_LABEL_HEIGHT && latest.length) {
+          const v = latest[0];
+          drawAxisValueLabels(c, [{ y: pr.y + Math.min(pr.height, 20) / 2, text: panelTagText(v.value, pv, locale), color: v.color }],
+            axisX, ctx.viewport.priceAxisWidth ?? PRICE_AXIS_WIDTH, theme,
+            panel.style?.background ?? theme.style?.panes.background ?? theme.background);
+        }
+        continue;
+      }
+
       const insetRect = pv.chartRect; // already inset by header
       // A pane's value scale looks as the price scale does.
       const axisLine = theme.style?.axis.price.line ?? theme.axisLine;

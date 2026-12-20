@@ -65,6 +65,7 @@ grid.setFeatures({ toasts: false })  // every chart of a ChartWidgetGrid`}</code
   or storage with them stay options: <code>trading</code>, <code>watchlist</code>, <code>depthLadder</code> and
   <code>layouts</code> decide whether they are there at all, and switches hide their buttons. A switch turned on adds none of them: <code>features: &#123; depthLadder: true &#125;</code> alone makes no ladder.
 </p>
+<p>Disable pinned candle information independently of the ordinary crosshair with <code>chartOptions: {'{ features: { pinnedTooltip: false } }'}</code>. This disables Alt-click and touch long-press pinning, not drawing long presses. For a headless chart use <code>features.pinnedTooltip</code>, or <code>chart.setFeatures({'{ pinnedTooltip: false }'})</code> to clear a pin while running.</p>
 <p>The older on/off options are the same switches, kept as they were:</p>
 <table>
   <thead><tr><th>Option</th><th>Switches</th></tr></thead>

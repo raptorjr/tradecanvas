@@ -188,6 +188,7 @@ export const NB_MESSAGES: WidgetMessages = {
   'nav.zoomOut': 'Zoom ut',
   'nav.scrollLeft': 'Rull til venstre',
   'nav.scrollRight': 'Rull til høyre',
+  'nav.latest': 'Gå til siste kursstolpe',
   'nav.reset': 'Tilbakestill grafvisningen',
 
   // Screen readers

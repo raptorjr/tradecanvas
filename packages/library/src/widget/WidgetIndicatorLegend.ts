@@ -56,7 +56,8 @@ export interface IndicatorLegendCallbacks {
   /** A pane's button: move it, fold it, maximise it. */
   onPaneAction?: (instanceId: string, action: PaneAction) => void;
   /** The stack under the OHLCV legend laid out at a new size (its border box), or `null` with nothing in it. */
-  onStackResize?: (size: { width: number; height: number } | null) => void;
+  onStackResize?: (size: { width: number; height: number; folded?: boolean } | null) => void;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }
 
 export interface IndicatorLegendLabels {
@@ -89,12 +90,12 @@ interface PaneEls {
 const COLLAPSE_FROM = 2;
 
 /**
- * The least room a row's values show in, in ems of their figures: a digit
+ * The least room a row's clipped values show in, in ems of their figures: a digit
  * and an ellipsis (1.2em in a monospace face, about 1.4 in the sans face the
  * airy look sets them in). Narrower, the line would show a sliver of a digit.
  */
 const VALUES_LEAST_EM = 1.5;
-/** On a row's values while their box has less than `VALUES_LEAST_EM`: they hide, keeping their room. */
+/** On clipped values while their box has less than `VALUES_LEAST_EM`: they hide, keeping their room. */
 const NO_ROOM_CLASS = 'tcw-ind-legend-values--no-room';
 /** On the row a finger opened: its buttons show, as on hover. */
 const OPEN_CLASS = 'tcw-ind-legend-row--open';
@@ -171,7 +172,7 @@ export class WidgetIndicatorLegend {
     this.toggle.className = 'tcw-ind-legend-toggle';
     this.toggle.addEventListener('click', () => {
       this.setCollapsed(!this.collapsed);
-      this.renderToggle(this.overlayCount());
+      this.callbacks.onCollapsedChange?.(this.collapsed);
     });
     this.stack.appendChild(this.toggle);
     host.appendChild(this.stack);
@@ -205,7 +206,6 @@ export class WidgetIndicatorLegend {
       els.el.remove();
       this.rows.delete(id);
     }
-    let joinedStack = false;
     let previous: HTMLElement | null = null;
     for (const row of rows) {
       const els = this.rows.get(row.instanceId) ?? this.createRow(row.instanceId, row.kind);
@@ -215,14 +215,11 @@ export class WidgetIndicatorLegend {
       } else {
         // In the order given (compares first, then the chart's), before the toggle.
         const next: Element | null = previous ? previous.nextElementSibling : this.stack.firstElementChild;
-        if (els.el.parentElement !== this.stack) joinedStack = true;
         if (els.el !== next) this.stack.insertBefore(els.el, next);
         previous = els.el;
       }
       this.place(els, row.pane);
     }
-    // A collapsed stack would hide the indicator just added: open it.
-    if (joinedStack && this.collapsed) this.setCollapsed(false);
     this.renderToggle(rows.filter((r) => !r.pane).length);
   }
 
@@ -240,7 +237,8 @@ export class WidgetIndicatorLegend {
   private reportStackSize(): void {
     const width = this.stack.offsetWidth;
     const height = this.stack.offsetHeight;
-    this.callbacks.onStackResize?.(width > 0 && height > 0 ? { width, height } : null);
+    const folded = this.stack.classList.contains('tcw-ind-legend--collapsed');
+    this.callbacks.onStackResize?.(width > 0 && height > 0 ? { width, height, ...(folded ? { folded } : {}) } : null);
   }
 
   /** Each pane's buttons at its top right: move up, move down, fold, maximise. */
@@ -464,13 +462,14 @@ export class WidgetIndicatorLegend {
     els.el.style.left = pane ? `${Math.round(pane.x)}px` : '';
     els.el.style.top = pane ? `${Math.round(pane.y)}px` : '';
     els.el.style.maxWidth = pane ? `${Math.max(0, Math.round(pane.width))}px` : '';
+    els.el.style.width = pane ? `${Math.max(0, Math.round(pane.width))}px` : '';
   }
 
-  private setCollapsed(collapsed: boolean): void {
-    // Folded away, a row is not left open to come back so.
-    if (collapsed && this.openRow?.el.parentElement === this.stack) this.setOpenRow(null);
+  isCollapsed(): boolean { return this.collapsed; }
+
+  setCollapsed(collapsed: boolean): void {
     this.collapsed = collapsed;
-    this.stack.classList.toggle('tcw-ind-legend--collapsed', collapsed);
+    this.renderToggle(this.overlayCount());
   }
 
   private overlayCount(): number {
@@ -480,17 +479,25 @@ export class WidgetIndicatorLegend {
   /** Written only when something changed: `update()` runs every frame. */
   private renderToggle(count: number): void {
     const shown = count >= COLLAPSE_FROM;
-    if (!shown && this.collapsed) this.setCollapsed(false);
+    // Temporary empty/single-row stacks do not erase the user's choice.
+    const folded = shown && this.collapsed;
+    if (folded && this.openRow?.el.parentElement === this.stack) this.setOpenRow(null);
+    const foldChanged = this.stack.classList.contains('tcw-ind-legend--collapsed') !== folded;
+    this.stack.classList.toggle('tcw-ind-legend--collapsed', folded);
     const key = `${shown}|${this.collapsed}|${count}`;
     if (key === this.toggleKey) return;
     this.toggleKey = key;
     this.toggle.hidden = !shown;
-    if (!shown) return;
+    if (!shown) {
+      if (foldChanged) this.reportStackSize();
+      return;
+    }
     const label = this.collapsed ? this.labels.expand : this.labels.collapse;
     setLabel(this.toggle, label, this.collapsed ? `(${count})` : undefined);
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed));
     const icon = createIcon(this.collapsed ? 'chevronDown' : 'chevronUp', 12);
     this.toggle.innerHTML = this.collapsed ? `${icon}<span>${count}</span>` : icon;
+    if (foldChanged) this.reportStackSize();
   }
 }
 
@@ -512,7 +519,8 @@ function hasButtonShown(actions: HTMLElement): boolean {
  */
 function fitValues(values: HTMLElement, width: number): void {
   const least = (parseFloat(getComputedStyle(values).fontSize) || 0) * VALUES_LEAST_EM;
-  values.classList.toggle(NO_ROOM_CLASS, width < least);
+  // A flex item can be narrow simply because the complete reading is short (e.g. ATR 2.1).
+  values.classList.toggle(NO_ROOM_CLASS, width < least && values.scrollWidth > values.clientWidth);
 }
 
 /**

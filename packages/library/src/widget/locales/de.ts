@@ -185,6 +185,7 @@ export const DE_MESSAGES: WidgetMessages = {
   'nav.zoomOut': 'Verkleinern',
   'nav.scrollLeft': 'Nach links scrollen',
   'nav.scrollRight': 'Nach rechts scrollen',
+  'nav.latest': 'Zur neuesten Kerze',
   'nav.reset': 'Chart-Ansicht zurücksetzen',
 
   // Screen readers

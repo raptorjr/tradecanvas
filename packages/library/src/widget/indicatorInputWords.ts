@@ -50,3 +50,8 @@ export function widgetIndicatorLabel(ind: NamedIndicator, t: Translator): string
   });
   return [indicatorChipLabel(ind.id, ind.params, defaultConfig, shortName), ...words].join(' ');
 }
+
+/** ATR is a current risk-sizing readout. Keep its period in settings and the object list, not beside its chart value. */
+export function widgetChartLegendLabel(ind: NamedIndicator, t: Translator): string {
+  return ind.id === 'atr' ? (ind.descriptor.shortName || 'ATR') : widgetIndicatorLabel(ind, t);
+}

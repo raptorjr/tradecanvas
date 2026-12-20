@@ -82,6 +82,7 @@ export class WidgetDrawingEdit {
   cancelTextPrompt: (() => void) | null = null;
 
   selectionToolbar: WidgetSelectionToolbar | null = null;
+  selectionToolbarActive = true;
 
   selectionToolbarFrame: number | null = null;
 
@@ -105,7 +106,7 @@ export class WidgetDrawingEdit {
     const toolbar = this.selectionToolbar;
     if (!toolbar || this.host.destroyed) return;
     const selected = this.host.chart.getSelectedDrawingIds();
-    if (!this.host.featureState.selectionToolbar || !selected?.length) {
+    if (!this.selectionToolbarActive || !this.host.featureState.selectionToolbar || !selected?.length) {
       toolbar.hide();
       return;
     }
