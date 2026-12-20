@@ -24,8 +24,11 @@ const PACKAGES = [
   { dir: 'core', name: 'core' },
   { dir: 'library', name: 'chart' },
 ];
-const LIVE_WAIT_MS = 5000;
-const LIVE_TRIES = 24;
+// npm's package overview is cached and can say "not found" for minutes
+// after a first publish, so readiness is read from the exact version.
+const REGISTRY = 'https://registry.npmjs.org';
+const LIVE_WAIT_MS = 10000;
+const LIVE_TRIES = 60;
 
 const root = resolve(import.meta.dirname, '..');
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
@@ -93,15 +96,18 @@ function pack(outDir) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function published(name, version) {
-  try { return run('npm', ['view', `${name}@${version}`, 'version']) === version; } catch { return false; }
+async function published(name, version) {
+  try {
+    const res = await fetch(`${REGISTRY}/${name}/${encodeURIComponent(version)}`, { headers: { accept: 'application/json' } });
+    return res.ok && (await res.json()).version === version;
+  } catch { return false; }
 }
 
 async function publish(outDir, { dryRun, provenance }) {
   const out = resolve(outDir);
   const { version, packages } = JSON.parse(readFileSync(join(out, 'order.json'), 'utf8'));
   for (const { name, file } of packages) {
-    if (!dryRun && published(name, version)) { process.stdout.write(`${name}@${version} already on npm\n`); continue; }
+    if (!dryRun && await published(name, version)) { process.stdout.write(`${name}@${version} already on npm\n`); continue; }
     // A prerelease-looking version needs an explicit tag; these builds are the
     // only versions, so latest is the honest one.
     const args = ['publish', join(out, file), '--access', 'public', '--tag', 'latest'];
@@ -111,7 +117,7 @@ async function publish(outDir, { dryRun, provenance }) {
     if (dryRun) continue;
     // The next package pins this one, so wait until npm serves it.
     let live = false;
-    for (let i = 0; i < LIVE_TRIES && !live; i++) { await sleep(LIVE_WAIT_MS); live = published(name, version); }
+    for (let i = 0; i < LIVE_TRIES && !live; i++) { await sleep(LIVE_WAIT_MS); live = await published(name, version); }
     if (!live) throw new Error(`${name}@${version} not visible on npm yet; run publish again to finish`);
     process.stdout.write(`Published ${name}@${version}\n`);
   }
