@@ -480,6 +480,96 @@ describe('TradingManager: host-owned quantity split gesture', () => {
   });
 });
 
+describe('TradingManager: sliding to the number of contracts to split off', () => {
+  const order = { id: 'split', side: 'sell' as const, type: 'limit' as const, price: 70, quantity: 5, quantitySplitDraggable: true };
+  const render = () => { const rec = recordingCtx(); manager.render(rec.ctx, unitViewport, theme); return rec.texts; };
+  const hold = (quantity: number, presets?: number[], price = 70) => {
+    manager.setConfig({ quantityPicker: { presets } });
+    manager.setPositions([]); manager.setOrders([{ ...order, quantity, price }]); render();
+    const at = buttonCentre('editOrderQuantity');
+    manager.onPointerDown(at, unitViewport);
+    return at;
+  };
+  const row = () => render().filter((t) => /^\d+$/.test(t));
+  const moved = () => (events.at(-1)?.data as { moveQuantity: number } | undefined)?.moveQuantity;
+
+  it('shows every number up to ten contracts, and the presets above that', () => {
+    hold(5); expect(row()).toEqual(['1', '2', '3', '4', '5']); manager.cancelPointer();
+    hold(10); expect(row()).toHaveLength(10); manager.cancelPointer();
+    hold(20, [10, 4, 2, 4, 50, 0, 1.5]); expect(row()).toEqual(['1', '2', '4', '10', '20']); manager.cancelPointer();
+    hold(12); expect(row()).toEqual(['1', '2', '3', '5', '10', '12']); manager.cancelPointer();
+    hold(1); expect(row()).not.toContain('2');
+  });
+  it('picks more to the right and fewer to the left, and keeps the number once the line moves', () => {
+    const at = hold(5);
+    manager.onPointerMove({ x: at.x + 500, y: at.y + 6 }, unitViewport); expect(render()).toContain('5/5');
+    manager.onPointerMove({ x: at.x - 50, y: at.y - 6 }, unitViewport); expect(render()).toContain('1/5');
+    // Back at the left end, the next number is one step away again.
+    const slideTo = (n: number) => { let x = at.x - 50; while (!render().includes(`${n}/5`)) { if (x > at.x + 300) throw new Error(`no ${n}`); manager.onPointerMove({ x: ++x, y: at.y }, unitViewport); } return x; };
+    const x = slideTo(3);
+    manager.onPointerMove({ x, y: at.y + 20 }, unitViewport);
+    // Locked: the row is gone, and a crooked finger changes nothing.
+    expect(render()).not.toContain('3/5');
+    manager.onPointerMove({ x: at.x + 500, y: at.y + 25 }, unitViewport);
+    manager.onPointerMove({ x: at.x, y: at.y + 20 }, unitViewport);
+    manager.onPointerUp({ x: at.x, y: at.y + 20 });
+    expect(events).toEqual([{ event: 'orderQuantityDrag', data: { orderId: 'split', quantity: 5, moveQuantity: 3, previousPrice: 70, newPrice: expect.closeTo(50) } }]);
+  });
+  it('keeps the number when the finger sets off up or down at an angle', () => {
+    const at = hold(5);
+    let x = at.x;
+    while (!render().includes('3/5')) manager.onPointerMove({ x: ++x, y: at.y }, unitViewport);
+    for (let i = 1; i <= 20; i++) manager.onPointerMove({ x: x + i * 1.5, y: at.y + i * 2 }, unitViewport);
+    manager.onPointerUp({ x: x + 30, y: at.y + 40 });
+    expect(moved()).toBe(3);
+  });
+  it('follows an unsteady finger and a thumb\'s arc without letting the line go', () => {
+    const at = hold(5);
+    for (let i = 1; i <= 60; i++) manager.onPointerMove({ x: at.x + i * 3, y: at.y - i * 0.8 + (i % 2 ? 5 : -5) }, unitViewport);
+    expect(render()).toContain('5/5');
+    expect(manager.isPickingQuantity()).toBe(true);
+  });
+  it('says when a number is being picked, for the crosshair to stay out of the way', () => {
+    const at = hold(5); expect(manager.isPickingQuantity()).toBe(true);
+    manager.onPointerMove({ x: at.x, y: at.y + 20 }, unitViewport); expect(manager.isPickingQuantity()).toBe(false);
+    manager.onPointerUp({ x: at.x, y: at.y + 20 }); expect(manager.isPickingQuantity()).toBe(false);
+    hold(1); expect(manager.isPickingQuantity()).toBe(false);
+  });
+  it('still splits off one when dragged straight up or down', () => {
+    const at = hold(5);
+    manager.onPointerMove({ x: at.x + 3, y: at.y + 20 }, unitViewport); manager.onPointerUp({ x: at.x + 3, y: at.y + 20 });
+    expect(moved()).toBe(1);
+  });
+  it('sends nothing when let go before the line moved, or back on it', () => {
+    let at = hold(5);
+    manager.onPointerMove({ x: at.x + 60, y: at.y + 8 }, unitViewport); manager.onPointerUp({ x: at.x + 60, y: at.y + 8 });
+    at = hold(5);
+    manager.onPointerMove({ x: at.x, y: at.y + 30 }, unitViewport); manager.onPointerMove(at, unitViewport); manager.onPointerUp(at);
+    at = hold(5);
+    manager.onPointerMove({ x: at.x, y: at.y + 8 }, unitViewport); manager.onPointerUp({ x: at.x, y: at.y + 8 });
+    expect(events).toEqual([]);
+  });
+  it('takes a slide that ends on the price axis, and starts at one again next time', () => {
+    let at = hold(5);
+    const end = { x: unitViewport.chartRect.x + unitViewport.chartRect.width + 20, y: at.y + 20 };
+    manager.onPointerMove({ x: end.x, y: at.y }, unitViewport); manager.onPointerMove(end, unitViewport); manager.onPointerUp(end);
+    expect(moved()).toBe(5);
+    at = hold(5); expect(render()).toContain('1/5');
+  });
+  it('lets typed digits win over a slide, and a later slide over the digits', () => {
+    const at = hold(5);
+    manager.onPointerMove({ x: at.x + 500, y: at.y }, unitViewport); manager.onQuantityGestureKeyDown('2'); expect(render()).toContain('2/5');
+    manager.onPointerMove({ x: at.x, y: at.y }, unitViewport); expect(render()).toContain('1/5');
+  });
+  it('is off without the option', () => {
+    manager.setConfig({ quantityPicker: undefined });
+    manager.setPositions([]); manager.setOrders([order]); render();
+    const at = buttonCentre('editOrderQuantity');
+    manager.onPointerDown(at, unitViewport); expect(row()).not.toContain('4');
+    manager.onPointerMove({ x: at.x + 100, y: at.y }, unitViewport); expect(render()).toContain('1/5');
+  });
+});
+
 describe('native merge preview and drop share the exact destination', () => {
   const source = { id: 'source', side: 'sell' as const, type: 'limit' as const, price: 80, quantity: 2, quantitySplitDraggable: true };
   const destination = { ...source, id: 'dest', price: 40, quantity: 1 };

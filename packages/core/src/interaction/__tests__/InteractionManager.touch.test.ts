@@ -348,6 +348,7 @@ describe('InteractionManager — a press called off', () => {
       isOrderDraftActive: () => false,
       isOverButton: () => false,
       isOverDraggableLine: () => false,
+      isPickingQuantity: () => false,
     } as unknown as TradingManager, () => vp);
     im.attach();
     down(100); drag(100, 140);
