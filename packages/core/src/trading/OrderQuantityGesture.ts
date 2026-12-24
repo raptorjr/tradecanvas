@@ -1,7 +1,6 @@
 import type { OrderQuantityDragPayload, Point, TradingOrder, ViewportState } from '@tradecanvas/commons';
 import { priceToY, yToPrice } from '../viewport/ScaleMapping.js';
-import { PRICE_AXIS_WIDTH } from '@tradecanvas/commons';
-import { clampToPlot } from './plot.js';
+import { clampToPlot, droppedOnPlot } from './plot.js';
 import { PICKER_LOCK_DISTANCE, PICKER_SLIDE_DISTANCE, quantityChoices, slideStep } from './quantityPicker.js';
 import { mergeDestination, mergedPreview, matchingMergeOrders, marketTickPrice, type MergeAllowed } from './OrderMergePreview.js';
 
@@ -115,10 +114,7 @@ export class OrderQuantityGesture {
 
   finish(pos: Point | undefined, orders: TradingOrder[], allowed?: MergeAllowed, tickSize?: number): OrderQuantityDragPayload | null {
     if (!this.moved || !pos) return null;
-    const { chartRect: r } = this.viewport;
-    // A slide to the last number may well end on the price axis.
-    const right = r.x + r.width + (this.choices.length ? PRICE_AXIS_WIDTH : 0);
-    if (pos.x < r.x || pos.x > right || pos.y < r.y || pos.y > r.y + r.height) return null;
+    if (!droppedOnPlot(pos, this.viewport)) return null;
     // Release uses the last pointer-move preview, not a different rounded price.
     const destination = this.destination(orders, allowed, tickSize);
     if (!destination && matchingMergeOrders(this.source, this.price, this.quantity, orders, this.viewport, tickSize).length) return null;

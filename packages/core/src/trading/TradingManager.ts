@@ -9,7 +9,7 @@ import type {
   FillEvent,
 } from '@tradecanvas/commons';
 import { DARK_THEME, DEFAULT_TRADING_CONFIG, priceTagText } from '@tradecanvas/commons';
-import { inPlot } from './plot.js';
+import { droppedOnPlot, inPlot } from './plot.js';
 import { priceToY, yToPrice } from '../viewport/ScaleMapping.js';
 import { OrderRenderer } from './OrderRenderer.js';
 import { PositionRenderer } from './PositionRenderer.js';
@@ -490,7 +490,9 @@ export class TradingManager {
       this.armed = null;
       if (this.config.enabled && !this.hidden && !this.locked && gesture.matches(this.orders.find(o => o.id === gesture.orderId))) {
         const destination = gesture.destination(this.orders, this.config.orderMergeAllowed, this.config.orderMergeTickSize);
-        const intent = destination?.id === shownMerge ? gesture.finish(pos, this.orders, this.config.orderMergeAllowed, this.config.orderMergeTickSize) : null;
+        // A merge has to have been shown. No merge at the end is a plain move,
+        // even when the line passed another in the last frame drawn.
+        const intent = !destination || destination.id === shownMerge ? gesture.finish(pos, this.orders, this.config.orderMergeAllowed, this.config.orderMergeTickSize) : null;
         if (intent) this.eventCallback?.('orderQuantityDrag', intent);
         else if (gesture.plainClick && action && pos) {
           const over = buttonAt(this.buttons, pos);
@@ -527,7 +529,7 @@ export class TradingManager {
         const blockedMerge = !!source && !!this.mergeViewport && !destination && matchingMergeOrders(source, result.newPrice, source.quantity, this.orders, this.mergeViewport, this.config.orderMergeTickSize).length > 0;
         // Never send a merge that was not displayed, or fall back to a raw
         // price after a displayed destination ceased being valid.
-        if (!blockedMerge && newPrice !== result.previousPrice && destination?.id === shownMerge && (!source?.quantitySplitDraggable || pos && this.mergeViewport && inPlot(pos.y, this.mergeViewport) && pos.x >= this.mergeViewport.chartRect.x && pos.x <= this.mergeViewport.chartRect.x + this.mergeViewport.chartRect.width)) {
+        if (!blockedMerge && newPrice !== result.previousPrice && (!destination || destination.id === shownMerge) && (!source?.quantitySplitDraggable || pos && this.mergeViewport && droppedOnPlot(pos, this.mergeViewport))) {
           this.eventCallback?.('orderModify', {
             orderId: result.id,
             newPrice,
