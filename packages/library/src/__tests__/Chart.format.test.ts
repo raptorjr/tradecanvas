@@ -142,6 +142,38 @@ describe('a chart’s price format', () => {
     expect((chart as unknown as Probe).viewport.getState().priceAxisWidth ?? 0).toBeGreaterThan(before);
   });
 
+  it('starts at minPriceAxisWidth, grows for longer labels and comes back', () => {
+    const width = () => (chart as unknown as Probe).viewport.getState().priceAxisWidth ?? PRICE_AXIS_WIDTH;
+    chart = new Chart(host, { minPriceAxisWidth: 48 });
+    chart.setData(bars);
+    const narrow = width();
+    expect(narrow).toBeLessThan(PRICE_AXIS_WIDTH);
+    expect(narrow).toBeGreaterThanOrEqual(48);
+    chart.setPriceFormat((p) => `${p.toFixed(2)} long units label`);
+    chart.resize();
+    expect(width()).toBeGreaterThan(PRICE_AXIS_WIDTH);
+    chart.setPriceFormat(null);
+    chart.resize();
+    expect(width()).toBe(narrow);
+    // One or two characters longer and back: the default axis would keep those few pixels.
+    const digits = (n: number) => chart!.setPriceFormat((p) => p.toFixed(n));
+    digits(4);
+    chart.resize();
+    const four = width();
+    digits(5);
+    chart.resize();
+    expect(width()).toBeGreaterThan(four);
+    digits(4);
+    chart.resize();
+    expect(width()).toBe(four);
+  });
+
+  it('keeps the default price axis for a minimum that is no width', () => {
+    chart = new Chart(host, { minPriceAxisWidth: Number.NaN });
+    chart.setData(bars);
+    expect((chart as unknown as Probe).viewport.getState().priceAxisWidth ?? PRICE_AXIS_WIDTH).toBe(PRICE_AXIS_WIDTH);
+  });
+
   // A pane of millions (CVD at -1,766,028.9) shares the axis sized to prices of 110: its tag was cut,
   // and the tick under it hidden behind it.
   it('widens the price axis for an indicator pane’s labels and tags too', () => {

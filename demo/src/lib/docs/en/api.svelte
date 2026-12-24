@@ -136,6 +136,9 @@ chart.getVisibleTimeRange()             // { from, to }: the first and last bars
 <p id="long-ranges">
   <strong>Long ranges.</strong> A bar slot is never narrower than 0.25 px, so a range longer than that allows (26 years of days on a laptop) shows its newest part. In the widget a long range on the range bar switches to the timeframe whose bars fit, at 2 px a bar or more: 5Y of days goes to weeks, All to months; a short range goes back to the timeframe you picked, never finer. It switches only to timeframes your feed serves (or the bars here resample to). <code>{`features: { 'statusBar.rangeTimeframe': false }`}</code> keeps the timeframe. On a bare <code>Chart</code>, <code>minBarUnit</code> (an option, or <code>setMinBarUnit</code>) lets slots go down to 0.02 px, drawn a pixel column at a time.
 </p>
+<p>
+  <strong>Narrow screens.</strong> The price scale is as wide as its widest label or tag needs, and never under 70 px. On a phone, <code>minPriceAxisWidth: 48</code> gives the chart what short prices leave empty; longer prices still widen it.
+</p>
 
 <p>
   <strong>Price scale modes.</strong> Beyond regular and logarithmic, the axis

@@ -332,6 +332,12 @@ export interface ChartOptions {
    */
   minBarUnit?: number;
   /**
+   * The narrowest the right price scale gets, px. Default 70. The scale is
+   * always as wide as its widest label or tag needs, so a lower number only
+   * gives back what short prices leave empty: worth having on a phone.
+   */
+  minPriceAxisWidth?: number;
+  /**
    * How prices read on the price scale and everything that prints one (axis,
    * crosshair, last-price tag, legend, tooltip, orders, alerts, drawings): a
    * function of yours, or fractions of a point (a bond in 32nds: `101'16`).

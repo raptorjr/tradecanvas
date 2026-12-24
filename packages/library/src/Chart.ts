@@ -143,7 +143,7 @@ import { HistoryPager, type HistoryLoader } from './HistoryPager.js';
 import { ThemeManager } from './ThemeManager.js';
 import { startOverrides } from './style/styleOptions.js';
 import { LayoutManager } from './layout/LayoutManager.js';
-import { requiredPriceAxisWidth, nextPriceAxisWidth } from './layout/priceAxisWidth.js';
+import { AXIS_SHRINK_SLACK, NARROW_AXIS_SHRINK_SLACK, requiredPriceAxisWidth, nextPriceAxisWidth } from './layout/priceAxisWidth.js';
 import { LabelWidths } from './layout/labelWidths.js';
 import { VerticalPanGate } from './interaction/verticalPanGate.js';
 import { PluginManager } from './plugins/PluginManager.js';
@@ -252,6 +252,8 @@ export class Chart {
   private renderDeferred = false;
   /** Current price-axis width; grows to fit long (e.g. sub-cent) labels. */
   private priceAxisWidth = PRICE_AXIS_WIDTH;
+  /** `ChartOptions.minPriceAxisWidth`. */
+  private minPriceAxisWidth = PRICE_AXIS_WIDTH;
   /** A canvas out of the page, to measure on when the chart has none of its own (destroyed). */
   private measureCtx: CanvasRenderingContext2D | null | undefined;
   /** The axis labels' widths as measured on the chart's canvas in the page, kept while panning. */
@@ -631,6 +633,13 @@ export class Chart {
       minVisibleBars: options.panLimits?.minVisibleBars ?? 3,
     });
     if (options.minBarUnit !== undefined) this.viewport.setMinBarUnit(options.minBarUnit);
+    const minAxis = options.minPriceAxisWidth;
+    if (minAxis !== undefined && Number.isFinite(minAxis) && minAxis > 0) {
+      // Start there, so the first frame isn't wider than the ones after it.
+      this.minPriceAxisWidth = this.priceAxisWidth = Math.round(minAxis);
+      this.layoutManager.setPriceAxisWidth(this.priceAxisWidth);
+      this.viewport.setPriceAxisWidth(this.priceAxisWidth);
+    }
     this.layoutManager.resize(size.width, size.height);
 
     // Sync viewport + layout when the container resizes. Without this hook
@@ -6881,6 +6890,7 @@ export class Chart {
     const { priceRange } = this.viewport.getState();
     const theme = this.themeManager.getTheme();
     const required = requiredPriceAxisWidth({
+      minWidth: this.minPriceAxisWidth,
       min: priceRange.min,
       max: priceRange.max,
       lastPrice: this.currentPriceLine.getPrice(),
@@ -6893,7 +6903,7 @@ export class Chart {
       fontSizeSmall: theme.font.sizeSmall,
       measure: (text, font) => this.measureText(text, font),
     });
-    const next = nextPriceAxisWidth(this.priceAxisWidth, required);
+    const next = nextPriceAxisWidth(this.priceAxisWidth, required, this.minPriceAxisWidth < PRICE_AXIS_WIDTH ? NARROW_AXIS_SHRINK_SLACK : AXIS_SHRINK_SLACK);
     if (next === this.priceAxisWidth) return false;
 
     this.priceAxisWidth = next;

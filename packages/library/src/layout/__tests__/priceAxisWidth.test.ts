@@ -40,6 +40,15 @@ describe('requiredPriceAxisWidth', () => {
     expect(requiredPriceAxisWidth({ ...base, min: 10, max: 20 })).toBe(PRICE_AXIS_WIDTH);
   });
 
+  it('goes below the default only as far as the labels allow, when given a lower minimum', () => {
+    // "3,651.9" is 7 chars → 42px + 22px crosshair-pill chrome = 64.
+    const gold = { ...base, min: 3_630, max: 3_680, lastPrice: 3_651.9, tagPrecision: 1 };
+    expect(requiredPriceAxisWidth(gold)).toBe(PRICE_AXIS_WIDTH);
+    expect(requiredPriceAxisWidth({ ...gold, minWidth: 48 })).toBe(64);
+    // Longer prices still get the room they need.
+    expect(requiredPriceAxisWidth({ ...base, min: 123_456_000, max: 123_456_789, tagPrecision: 0, minWidth: 48 })).toBe(88);
+  });
+
   it('widens for sub-cent labels so the price tag is not clipped', () => {
     const w = requiredPriceAxisWidth({ ...base, min: 0.0000042, max: 0.0000045, lastPrice: 0.000004349 });
     // "0.000004349" = 11 chars → 66px + 22px crosshair-pill chrome = 88.
