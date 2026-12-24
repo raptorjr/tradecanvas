@@ -252,6 +252,8 @@ export class Chart {
   private renderDeferred = false;
   /** Current price-axis width; grows to fit long (e.g. sub-cent) labels. */
   private priceAxisWidth = PRICE_AXIS_WIDTH;
+  /** `ChartOptions.minPriceAxisWidth`. */
+  private minPriceAxisWidth = PRICE_AXIS_WIDTH;
   /** A canvas out of the page, to measure on when the chart has none of its own (destroyed). */
   private measureCtx: CanvasRenderingContext2D | null | undefined;
   /** The axis labels' widths as measured on the chart's canvas in the page, kept while panning. */
@@ -631,6 +633,14 @@ export class Chart {
       minVisibleBars: options.panLimits?.minVisibleBars ?? 3,
     });
     if (options.minBarUnit !== undefined) this.viewport.setMinBarUnit(options.minBarUnit);
+    const minAxis = options.minPriceAxisWidth;
+    if (minAxis !== undefined && Number.isFinite(minAxis) && minAxis > 0) {
+      // Start there, not at the default: shrinking waits for spare room (AXIS_SHRINK_SLACK),
+      // so an axis that began wider would keep the few pixels this gives back.
+      this.minPriceAxisWidth = this.priceAxisWidth = Math.round(minAxis);
+      this.layoutManager.setPriceAxisWidth(this.priceAxisWidth);
+      this.viewport.setPriceAxisWidth(this.priceAxisWidth);
+    }
     this.layoutManager.resize(size.width, size.height);
 
     // Sync viewport + layout when the container resizes. Without this hook
@@ -6881,6 +6891,7 @@ export class Chart {
     const { priceRange } = this.viewport.getState();
     const theme = this.themeManager.getTheme();
     const required = requiredPriceAxisWidth({
+      minWidth: this.minPriceAxisWidth,
       min: priceRange.min,
       max: priceRange.max,
       lastPrice: this.currentPriceLine.getPrice(),
