@@ -636,6 +636,24 @@ describe('exact tick merge and temporary overlap', () => {
     expect(settled).toHaveLength(2);
     expect(settled[0].x).not.toBe(settled[1].x);
   });
+  it('takes a line let go over the price axis, but not one let go beyond the plot', () => {
+    const axis = unitViewport.chartRect.x + unitViewport.chartRect.width + 20;
+    const drop = (end: { x: number; y: number }) => { setup(); events.length = 0; manager.onPointerDown({ x: 400, y: 20 }, unitViewport); manager.onPointerMove(end, unitViewport); manager.render(recordingCtx().ctx, unitViewport, theme); manager.onPointerUp(end); return events.length; };
+    expect(drop({ x: axis, y: 50 })).toBe(1);
+    expect(events[0]).toEqual({ event: 'orderModify', data: { orderId: 'source', previousPrice: 80, newPrice: 50 } });
+    expect(drop({ x: axis + 200, y: 50 })).toBe(0);
+    expect(drop({ x: 400, y: unitViewport.chartRect.y + unitViewport.chartRect.height + 30 })).toBe(0);
+    expect(drop({ x: -100, y: 50 })).toBe(0);
+  });
+  it('moves a line that passed another in the last frame drawn before it was let go', () => {
+    setup(); events.length = 0;
+    manager.onPointerDown({ x: 400, y: 20 }, unitViewport);
+    manager.onPointerMove({ x: 400, y: 60 }, unitViewport);
+    const drawn = recordingCtx(); manager.render(drawn.ctx, unitViewport, theme);
+    expect(drawn.texts).toContain('Merge · Sell limit');
+    manager.onPointerMove({ x: 400, y: 75 }, unitViewport); manager.onPointerUp({ x: 400, y: 75 });
+    expect(events).toEqual([{ event: 'orderModify', data: { orderId: 'source', previousPrice: 80, newPrice: 25 } }]);
+  });
   it('normal drag merges only the destination tick and emits the rounded nonmerge price', () => {
     for (const price of [40.4, 39.6, 40.6, 39.4, 41, 39]) {
       setup(); events.length = 0;

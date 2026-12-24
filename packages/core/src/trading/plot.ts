@@ -1,10 +1,20 @@
-import type { ViewportState } from '@tradecanvas/commons';
+import type { Point, ViewportState } from '@tradecanvas/commons';
+import { PRICE_AXIS_WIDTH } from '@tradecanvas/commons';
 import { hLine } from '../charts/pixelGrid.js';
 
 /** Whether a line at `y` lies on the main plot (not above it, nor over the time axis or a pane below). */
 export function inPlot(y: number, viewport: ViewportState): boolean {
   const { chartRect } = viewport;
   return y >= chartRect.y && y <= chartRect.y + chartRect.height;
+}
+
+/**
+ * Whether a line let go at `pos` counts as dropped at its price. The price axis
+ * does too: a thumb dragging a line down often ends there, still on the scale.
+ */
+export function droppedOnPlot(pos: Point, viewport: ViewportState): boolean {
+  const { chartRect } = viewport;
+  return inPlot(pos.y, viewport) && pos.x >= chartRect.x && pos.x <= chartRect.x + chartRect.width + PRICE_AXIS_WIDTH;
 }
 
 /** `y` kept on the main plot. */
