@@ -14,6 +14,7 @@ import { priceToY, yToPrice } from '../viewport/ScaleMapping.js';
 import { OrderRenderer } from './OrderRenderer.js';
 import { PositionRenderer } from './PositionRenderer.js';
 import { TradingDragHandler } from './TradingDragHandler.js';
+import { drawQuantityPicker } from './quantityPicker.js';
 import { OrderQuantityGesture } from './OrderQuantityGesture.js';
 import { mergeDestination, mergedPreview, mergeBookKey, matchingMergeOrders, marketTickPrice } from './OrderMergePreview.js';
 import { TradingContextMenu } from './TradingContextMenu.js';
@@ -238,6 +239,11 @@ export class TradingManager {
     return true;
   }
 
+  /** Whether the row of numbers is up: a quantity tag is held and its line has not moved yet. */
+  isPickingQuantity(): boolean {
+    return !!this.quantityGesture && !this.quantityGesture.dragging && this.quantityGesture.choices.length > 0;
+  }
+
   /** Discard a quantity gesture without emitting an order intent. */
   cancelQuantityGesture(): boolean {
     if (!this.quantityGesture) return false;
@@ -399,7 +405,7 @@ export class TradingManager {
         const action = button.action;
         const order = this.orders.find(o => o.id === action.orderId);
         if (OrderQuantityGesture.enabled(order) && order.quantity === action.quantity && order.price === action.price) {
-          this.quantityGesture = new OrderQuantityGesture(order, pos, viewport);
+          this.quantityGesture = new OrderQuantityGesture(order, pos, viewport, this.config.quantityPicker);
           this.requestRender?.();
         }
       }
@@ -652,6 +658,10 @@ export class TradingManager {
       ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable || o.quantitySplitDraggable ? { ...o, quantityEditable: false, quantitySplitDraggable: false } : o) : orders, viewport, orderConfig, drag, gesture && !gesture.dragging ? { orderId: gesture.orderId, quantity: gesture.quantity } : undefined, mergeId, floatingOrder),
     ];
     drawTags(ctx, tags, viewport, theme, this.buttons, this.tagBoxes, this.tagInset, this.drawnTags, config.tagSide);
+    if (gesture && !gesture.dragging && gesture.choices.length) {
+      const tag = tags.find(t => t.cells.some(c => c.kind === 'stamp' && c.action?.type === 'editOrderQuantity' && c.action.orderId === gesture.orderId));
+      if (tag) drawQuantityPicker(ctx, gesture.choices, gesture.quantity, gesture.start, tag.y, tag.color, viewport, theme);
+    }
   }
 
   /**

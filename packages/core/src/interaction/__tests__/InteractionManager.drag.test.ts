@@ -176,6 +176,7 @@ describe('InteractionManager — price-based drags outside the chart', () => {
       onPointerMove: (pos: { x: number; y: number }) => { seen.push(pos); return true; },
       onPointerUp: () => true,
       isOverDraggableLine: () => false,
+      isPickingQuantity: () => false,
       isBracketActive: () => false,
       isOrderDraftActive: () => false,
       isOverButton: () => false,

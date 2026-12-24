@@ -155,6 +155,16 @@ export interface TradingConfig {
   orderMergeAllowed?: (source: TradingOrder, destination: TradingOrder, quantity: number) => boolean;
   /** Actual market tick size for exact-tick order dragging and merging. Missing or invalid disables merge snapping. */
   orderMergeTickSize?: number;
+  /**
+   * Choose how many contracts to split off by sliding: while the quantity tag
+   * of a `quantitySplitDraggable` order is held, a row of numbers shows above
+   * the line. Sliding right picks more and left fewer; moving up or down fixes
+   * the number and takes that many along. Unset, no row shows.
+   */
+  quantityPicker?: {
+    /** The numbers offered on a line of more than ten contracts. Default: 1, 2, 3, 5, 10. */
+    presets?: readonly number[];
+  };
   /** Optional display-only color for a working order at its displayed price. Undefined uses the side color. */
   orderColor?: (order: TradingOrder, price: number) => string | undefined;
   depthOverlay?: DepthOverlayConfig;

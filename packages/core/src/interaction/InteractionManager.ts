@@ -704,7 +704,10 @@ export class InteractionManager {
       }
 
       if (this.tradingManager && vp && this.tradingManager.onPointerMove(held ? clampToPlot(pos) : pos, vp)) {
-        this.crosshairHandler?.onPointerMove(pos);
+        // While a number of contracts is being chosen, the crosshair and its
+        // readout would lie over the row.
+        if (this.tradingManager.isPickingQuantity()) this.crosshairHandler?.onPointerLeave();
+        else this.crosshairHandler?.onPointerMove(pos);
         this.onOverlayDirty?.();
         return;
       }
