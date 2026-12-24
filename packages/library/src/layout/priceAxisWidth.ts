@@ -10,6 +10,11 @@ const CROSSHAIR_PILL_CHROME = 22;
 const WIDTH_GRANULARITY = 4;
 /** Shrinking waits until this much room is spare, so panning doesn't make the axis twitch. */
 export const AXIS_SHRINK_SLACK = 12;
+/**
+ * The same where the app asked for a narrower axis: one step of the grid. Prices are first written
+ * with more decimals than the symbol's, and the wait above would keep the room those took.
+ */
+export const NARROW_AXIS_SHRINK_SLACK = WIDTH_GRANULARITY;
 
 export interface PriceAxisWidthInput {
   min: number;
@@ -72,8 +77,8 @@ export function requiredPriceAxisWidth(input: PriceAxisWidthInput): number {
 }
 
 /** The axis width to use next: grow at once, shrink only once enough room is spare. */
-export function nextPriceAxisWidth(current: number, required: number): number {
+export function nextPriceAxisWidth(current: number, required: number, slack = AXIS_SHRINK_SLACK): number {
   if (required > current) return required;
-  if (required <= current - AXIS_SHRINK_SLACK) return required;
+  if (required <= current - slack) return required;
   return current;
 }

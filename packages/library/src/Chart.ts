@@ -143,7 +143,7 @@ import { HistoryPager, type HistoryLoader } from './HistoryPager.js';
 import { ThemeManager } from './ThemeManager.js';
 import { startOverrides } from './style/styleOptions.js';
 import { LayoutManager } from './layout/LayoutManager.js';
-import { requiredPriceAxisWidth, nextPriceAxisWidth } from './layout/priceAxisWidth.js';
+import { AXIS_SHRINK_SLACK, NARROW_AXIS_SHRINK_SLACK, requiredPriceAxisWidth, nextPriceAxisWidth } from './layout/priceAxisWidth.js';
 import { LabelWidths } from './layout/labelWidths.js';
 import { VerticalPanGate } from './interaction/verticalPanGate.js';
 import { PluginManager } from './plugins/PluginManager.js';
@@ -635,8 +635,7 @@ export class Chart {
     if (options.minBarUnit !== undefined) this.viewport.setMinBarUnit(options.minBarUnit);
     const minAxis = options.minPriceAxisWidth;
     if (minAxis !== undefined && Number.isFinite(minAxis) && minAxis > 0) {
-      // Start there, not at the default: shrinking waits for spare room (AXIS_SHRINK_SLACK),
-      // so an axis that began wider would keep the few pixels this gives back.
+      // Start there, so the first frame isn't wider than the ones after it.
       this.minPriceAxisWidth = this.priceAxisWidth = Math.round(minAxis);
       this.layoutManager.setPriceAxisWidth(this.priceAxisWidth);
       this.viewport.setPriceAxisWidth(this.priceAxisWidth);
@@ -6904,7 +6903,7 @@ export class Chart {
       fontSizeSmall: theme.font.sizeSmall,
       measure: (text, font) => this.measureText(text, font),
     });
-    const next = nextPriceAxisWidth(this.priceAxisWidth, required);
+    const next = nextPriceAxisWidth(this.priceAxisWidth, required, this.minPriceAxisWidth < PRICE_AXIS_WIDTH ? NARROW_AXIS_SHRINK_SLACK : AXIS_SHRINK_SLACK);
     if (next === this.priceAxisWidth) return false;
 
     this.priceAxisWidth = next;

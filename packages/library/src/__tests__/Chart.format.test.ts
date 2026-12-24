@@ -155,6 +155,17 @@ describe('a chart’s price format', () => {
     chart.setPriceFormat(null);
     chart.resize();
     expect(width()).toBe(narrow);
+    // One or two characters longer and back: the default axis would keep those few pixels.
+    const digits = (n: number) => chart!.setPriceFormat((p) => p.toFixed(n));
+    digits(4);
+    chart.resize();
+    const four = width();
+    digits(5);
+    chart.resize();
+    expect(width()).toBeGreaterThan(four);
+    digits(4);
+    chart.resize();
+    expect(width()).toBe(four);
   });
 
   it('keeps the default price axis for a minimum that is no width', () => {
