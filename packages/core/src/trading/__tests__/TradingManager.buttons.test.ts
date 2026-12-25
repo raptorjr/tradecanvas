@@ -722,6 +722,19 @@ describe('SL and TP dragged out of a working order (addStops)', () => {
     expect(data.stopLoss).not.toBe(30);
   });
 
+  it('writes the amount in the host\'s own words while it is dragged', () => {
+    const seen: number[] = [];
+    manager.setConfig({ protectiveAmountLabel: (ctx) => { seen.push(ctx.entryPrice, ctx.openQuantity); return 'mine'; } });
+    manager.setPositions([]);
+    manager.setOrders([{ ...order, addStops: ['stopLoss'] }]);
+    draw();
+    const at = buttonCentre('addOrderStop');
+    manager.onPointerDown(at, unitViewport);
+    manager.onPointerMove({ x: at.x, y: at.y + 10 }, unitViewport);
+    draw();
+    expect(seen).toEqual([30, 2]);
+  });
+
   it('sends nothing when the order fills during the drag, or the lines are locked', () => {
     manager.setPositions([]);
     manager.setOrders([{ ...order, addStops: ['stopLoss'] }]);

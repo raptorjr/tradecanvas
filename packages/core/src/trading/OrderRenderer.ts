@@ -3,7 +3,7 @@ import { priceToY } from '../viewport/ScaleMapping.js';
 import { UI_ICONS, priceTagText } from '@tradecanvas/commons';
 import type { LineButton } from './lineButtons.js';
 import { inPlot, levelLine } from './plot.js';
-import { amountAt, amountDecimals, formatAmount } from './positionFormat.js';
+import { amountAt, amountDecimals, buildPositionLabelContext, formatAmount } from './positionFormat.js';
 import { drawAxisBadge, drawTags, type AxisBadge, type TagCell, type TradingTag } from './tradingTags.js';
 
 export interface DragState {
@@ -148,13 +148,18 @@ export class OrderRenderer {
         const stopY = stop === undefined ? NaN : priceToY(stop, viewport);
         if (stop === undefined || !inPlot(stopY, viewport)) continue;
         const amount = amountAt(order.side, price, order.quantity, stop);
+        // Dragged out by a host that writes its own amounts: the same words as on a position's.
+        const amountText = draggedOut(order, dragState) === which && config.protectiveAmountLabel
+          ? config.protectiveAmountLabel(buildPositionLabelContext({ id: order.id, side: order.side, entryPrice: price, quantity: order.quantity }, stop, config.pricePrecision ?? 2,
+            (p) => priceTagText(p, viewport, config.pricePrecision), viewport.numberLocale))
+          : formatAmount(amount, amountDecimals(amount, price, config.pricePrecision), viewport.numberLocale);
         tags.push({
           y: stopY,
           color: which === 'stopLoss' ? colors.loss : colors.profit,
           cells: [
             // A stop that will follow the price once the order fills says so: TSL.
             { kind: 'stamp', text: which === 'takeProfit' ? 'TP' : typeof order.trailingStop === 'number' && order.trailingStop > 0 ? 'TSL' : 'SL' },
-            { kind: 'text', text: formatAmount(amount, amountDecimals(amount, price, config.pricePrecision), viewport.numberLocale), color: amount >= 0 ? colors.profit : colors.loss },
+            { kind: 'text', text: amountText, color: amount >= 0 ? colors.profit : colors.loss },
           ],
         });
       }
