@@ -22,6 +22,12 @@ export interface TradingOrder {
   /** Stop-loss and take-profit the position gets when the order fills. */
   stopLoss?: number;
   takeProfit?: number;
+  /**
+   * Offer an SL and/or a TP button on the working order's tag, to drag out a
+   * stop-loss or take-profit for the position the order opens. The chart only
+   * reports it (`orderStopAdd`); what becomes of it is the host's.
+   */
+  addStops?: readonly ('stopLoss' | 'takeProfit')[];
   /** The distance the position's stop-loss trails the price by once the order fills (see `TradingPosition.trailingStop`). */
   trailingStop?: number;
   timeInForce?: TimeInForce;

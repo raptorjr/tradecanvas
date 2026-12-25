@@ -685,3 +685,56 @@ describe('vetoed exact tick never falls back to an unshown merge', () => {
     }
   });
 });
+
+describe('SL and TP dragged out of a working order (addStops)', () => {
+  const order = { id: 'o1', side: 'buy' as const, type: 'limit' as const, price: 30, quantity: 2 };
+  const draw = () => manager.render(recordingCtx().ctx, unitViewport, theme);
+  const types = () => (manager as unknown as { buttons: { action: { type: string } }[] }).buttons.map((b) => b.action.type);
+
+  it('offers nothing unless the order opts in, and only what it asks for', () => {
+    expect(types()).not.toContain('addOrderStop');
+    manager.setOrders([{ ...order, addStops: ['takeProfit'] }]);
+    draw();
+    expect(types().filter((t) => t === 'addOrderStop')).toHaveLength(1);
+    expect(() => buttonCentre('addOrderStop', { which: 'stopLoss' })).toThrow();
+  });
+
+  it('reports where it is let go, once, and nothing for a tap', () => {
+    manager.setPositions([]);
+    manager.setOrders([{ ...order, addStops: ['stopLoss', 'takeProfit'] }]);
+    draw();
+    const at = buttonCentre('addOrderStop', { which: 'stopLoss' });
+    click(at);
+    expect(events).toEqual([]);
+    manager.onPointerDown(at, unitViewport);
+    manager.onPointerMove({ x: at.x, y: at.y + 10 }, unitViewport);
+    // A new snapshot of the same order or of the positions does not end the drag.
+    manager.setOrders([{ ...order, addStops: ['stopLoss', 'takeProfit'] }]);
+    manager.setPositions([]);
+    draw();
+    expect(types().filter((t) => t === 'addOrderStop')).toHaveLength(1);
+    manager.onPointerUp({ x: at.x, y: at.y + 10 });
+    expect(events).toHaveLength(1);
+    expect(events[0].event).toBe('orderStopAdd');
+    const data = events[0].data as { orderId: string; stopLoss: number };
+    expect(Object.keys(data)).toEqual(['orderId', 'stopLoss']);
+    expect(data.orderId).toBe('o1');
+    expect(data.stopLoss).not.toBe(30);
+  });
+
+  it('sends nothing when the order fills during the drag, or the lines are locked', () => {
+    manager.setPositions([]);
+    manager.setOrders([{ ...order, addStops: ['stopLoss'] }]);
+    draw();
+    const at = buttonCentre('addOrderStop');
+    manager.onPointerDown(at, unitViewport);
+    manager.onPointerMove({ x: at.x, y: at.y + 10 }, unitViewport);
+    manager.setOrders([]);
+    manager.onPointerUp({ x: at.x, y: at.y + 10 });
+    expect(events).toEqual([]);
+    manager.setOrders([{ ...order, addStops: ['stopLoss'] }]);
+    manager.setLocked(true);
+    draw();
+    expect(types()).not.toContain('addOrderStop');
+  });
+});
