@@ -3,7 +3,7 @@ import { priceToY } from '../viewport/ScaleMapping.js';
 import { UI_ICONS, priceTagText } from '@tradecanvas/commons';
 import type { LineButton } from './lineButtons.js';
 import { inPlot, levelLine } from './plot.js';
-import { amountAt, amountDecimals, formatAmount } from './positionFormat.js';
+import { amountAt, amountDecimals, buildPositionLabelContext, formatAmount } from './positionFormat.js';
 import { drawAxisBadge, drawTags, type AxisBadge, type TagCell, type TradingTag } from './tradingTags.js';
 
 export interface DragState {
@@ -48,6 +48,16 @@ function priceOf(order: TradingOrder, dragState: DragState | null): number {
   return isDragged(order, dragState) ? dragState!.currentPrice : order.price;
 }
 
+/** The stop or target being dragged out of `order`. */
+function draggedOut(order: TradingOrder, dragState: DragState | null): 'stopLoss' | 'takeProfit' | null {
+  return dragState?.created === true && dragState.orderId === order.id && dragState.sourceType !== 'order' ? dragState.sourceType : null;
+}
+
+/** What an order's stop or target is drawn at: where it is being dragged to, else its own. */
+function plannedPrice(order: TradingOrder, which: 'stopLoss' | 'takeProfit', dragState: DragState | null): number | undefined {
+  return draggedOut(order, dragState) === which ? dragState!.currentPrice : order[which];
+}
+
 function orderColor(order: TradingOrder, price: number, config: TradingConfig, colors: ReturnType<typeof colorsOf>): string {
   return config.orderColor?.(order, price) ?? (order.side === 'buy' ? colors.buy : colors.sell);
 }
@@ -85,7 +95,7 @@ export class OrderRenderer {
         levelLine(ctx, viewport, priceToY(dragState!.startPrice, viewport), color, GHOST_DASH);
         ctx.globalAlpha = 1;
       }
-      for (const [price, stopColor] of [[order.stopLoss, colors.loss], [order.takeProfit, colors.profit]] as const) {
+      for (const [price, stopColor] of [[plannedPrice(order, 'stopLoss', dragState), colors.loss], [plannedPrice(order, 'takeProfit', dragState), colors.profit]] as const) {
         const stopY = price === undefined ? NaN : priceToY(price, viewport);
         if (inPlot(stopY, viewport)) levelLine(ctx, viewport, stopY, stopColor, PLANNED_DASH);
       }
@@ -115,6 +125,17 @@ export class OrderRenderer {
         ];
         const detail = config.orderDetailLabel?.(order, price);
         if (detail) cells.push({ kind: 'text', text: detail });
+        if (config.lineButtons?.cancel !== false && !isDragged(order, dragState) && order !== floatingOrder) {
+          for (const which of order.addStops ?? []) {
+            if (draggedOut(order, dragState) === which) continue;
+            cells.push({
+              kind: 'button',
+              text: which === 'stopLoss' ? 'SL' : 'TP',
+              color: which === 'stopLoss' ? colors.loss : colors.profit,
+              action: { type: 'addOrderStop', orderId: order.id, which },
+            });
+          }
+        }
         if (config.lineButtons?.cancel !== false && !isDragged(order, dragState)) {
           cells.push({ kind: 'button', icon: UI_ICONS.x, action: { type: 'cancelOrder', orderId: order.id } });
         }
@@ -123,17 +144,22 @@ export class OrderRenderer {
         tags.push({ y, color: orderColor(order, price, config, colors), cells, grab, ...(floating ? { floating: true } : {}) });
       }
       for (const which of ['stopLoss', 'takeProfit'] as const) {
-        const stop = order[which];
+        const stop = plannedPrice(order, which, dragState);
         const stopY = stop === undefined ? NaN : priceToY(stop, viewport);
         if (stop === undefined || !inPlot(stopY, viewport)) continue;
         const amount = amountAt(order.side, price, order.quantity, stop);
+        // Dragged out by a host that writes its own amounts: the same words as on a position's.
+        const amountText = draggedOut(order, dragState) === which && config.protectiveAmountLabel
+          ? config.protectiveAmountLabel(buildPositionLabelContext({ id: order.id, side: order.side, entryPrice: price, quantity: order.quantity }, stop, config.pricePrecision ?? 2,
+            (p) => priceTagText(p, viewport, config.pricePrecision), viewport.numberLocale))
+          : formatAmount(amount, amountDecimals(amount, price, config.pricePrecision), viewport.numberLocale);
         tags.push({
           y: stopY,
           color: which === 'stopLoss' ? colors.loss : colors.profit,
           cells: [
             // A stop that will follow the price once the order fills says so: TSL.
             { kind: 'stamp', text: which === 'takeProfit' ? 'TP' : typeof order.trailingStop === 'number' && order.trailingStop > 0 ? 'TSL' : 'SL' },
-            { kind: 'text', text: formatAmount(amount, amountDecimals(amount, price, config.pricePrecision), viewport.numberLocale), color: amount >= 0 ? colors.profit : colors.loss },
+            { kind: 'text', text: amountText, color: amount >= 0 ? colors.profit : colors.loss },
           ],
         });
       }

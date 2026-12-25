@@ -95,6 +95,7 @@ export class TradingManager {
       this.mergePreviewId = undefined;
     }
     this.orders = orders;
+    this.dropStaleStopDrag();
     const gesture = this.quantityGesture;
     if (gesture && !gesture.matches(orders.find(o => o.id === gesture.orderId))) this.cancelQuantityGesture();
     this.requestRender?.();
@@ -171,6 +172,8 @@ export class TradingManager {
   private dropStaleStopDrag(): void {
     const drag = this.dragHandler.getDragState();
     if (!drag || drag.sourceType === 'order') return;
+    const order = drag.created ? this.orders.find((o) => o.id === drag.orderId) : undefined;
+    if (order?.addStops?.includes(drag.sourceType)) return;
     const position = this.positions.find((p) => p.id === drag.orderId);
     if (position && !(drag.created && position[drag.sourceType] !== undefined)) return;
     this.dragHandler.cancel();
@@ -398,6 +401,7 @@ export class TradingManager {
     }
     // A button on a line before the line itself (an SL line is draggable too).
     if (button?.action.type === 'addStop') return this.dragOutStop(button.action, pos, viewport);
+    if (button?.action.type === 'addOrderStop') return this.dragOutOrderStop(button.action, pos, viewport);
     if (button) {
       if (button.action.type === 'editOrderQuantity' && (this.hidden || this.locked)) return false;
       this.armed = button.action;
@@ -424,6 +428,17 @@ export class TradingManager {
     if (!position || this.locked) return false;
     const lineY = priceToY(position.entryPrice, viewport);
     if (!this.dragHandler.beginNewStop(position, action.which, position.entryPrice, lineY)) return false;
+    this.grabOffset = lineY - pos.y;
+    this.requestRender?.();
+    return true;
+  }
+
+  /** The same from a working order's line. */
+  private dragOutOrderStop(action: Extract<LineButtonAction, { type: 'addOrderStop' }>, pos: Point, viewport: ViewportState): boolean {
+    const order = this.orders.find((o) => o.id === action.orderId);
+    if (!order || this.locked || this.hidden) return false;
+    const lineY = priceToY(order.price, viewport);
+    if (!this.dragHandler.beginOrderStop(order, action.which, lineY)) return false;
     this.grabOffset = lineY - pos.y;
     this.requestRender?.();
     return true;
@@ -536,6 +551,8 @@ export class TradingManager {
             previousPrice: result.previousPrice,
           });
         }
+      } else if (result.created && this.orders.some((o) => o.id === result.id && o.addStops?.includes(result.sourceType as 'stopLoss' | 'takeProfit'))) {
+        this.eventCallback?.('orderStopAdd', { orderId: result.id, [result.sourceType]: result.newPrice });
       } else {
         this.eventCallback?.('positionModify', {
           positionId: result.id,
@@ -657,7 +674,7 @@ export class TradingManager {
       ...this.bracket.tags(viewport, theme),
       ...this.orderDraft.tags(viewport, theme, this.currentPrice),
       ...this.positionRenderer.tags(positions, this.currentPrice, viewport, positionConfig, drag),
-      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable || o.quantitySplitDraggable ? { ...o, quantityEditable: false, quantitySplitDraggable: false } : o) : orders, viewport, orderConfig, drag, gesture && !gesture.dragging ? { orderId: gesture.orderId, quantity: gesture.quantity } : undefined, mergeId, floatingOrder),
+      ...this.orderRenderer.tags(this.locked ? orders.map(o => o.quantityEditable || o.quantitySplitDraggable ? { ...o, quantityEditable: false, quantitySplitDraggable: false, addStops: undefined } : o.addStops ? { ...o, addStops: undefined } : o) : orders, viewport, orderConfig, drag, gesture && !gesture.dragging ? { orderId: gesture.orderId, quantity: gesture.quantity } : undefined, mergeId, floatingOrder),
     ];
     drawTags(ctx, tags, viewport, theme, this.buttons, this.tagBoxes, this.tagInset, this.drawnTags, config.tagSide);
     if (gesture && !gesture.dragging && gesture.choices.length) {

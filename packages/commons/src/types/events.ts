@@ -46,6 +46,7 @@ export type ChartEventType =
   | 'orderModify'
   | 'orderQuantityClick'
   | 'orderQuantityDrag'
+  | 'orderStopAdd'
   | 'orderCancel'
   | 'positionClose'
   | 'positionReverse'
@@ -194,6 +195,13 @@ export interface OrderQuantityDragPayload {
   moveQuantity: number;
   previousPrice: number;
   newPrice: number;
+}
+
+/** A stop-loss or take-profit dragged out of a working order's tag (`TradingOrder.addStops`): where it was let go. */
+export interface OrderStopAddPayload {
+  orderId: string;
+  stopLoss?: number;
+  takeProfit?: number;
 }
 
 export interface OrderCancelPayload {
@@ -463,6 +471,7 @@ export interface ChartEventMap {
   orderModify: OrderModifyPayload;
   orderQuantityClick: OrderQuantityClickPayload;
   orderQuantityDrag: OrderQuantityDragPayload;
+  orderStopAdd: OrderStopAddPayload;
   orderCancel: OrderCancelPayload;
   positionClose: PositionClosePayload;
   positionModify: PositionModifyPayload;

@@ -10,7 +10,9 @@ export type LineButtonAction =
   /** Trail the stop-loss at `distance` from the price, or end its trail (null). */
   | { type: 'trailStop'; positionId: string; distance: number | null }
   /** Give the position the stop-loss or take-profit it has not got: pressed, it is dragged from `price`. */
-  | { type: 'addStop'; positionId: string; which: 'stopLoss' | 'takeProfit'; price: number };
+  | { type: 'addStop'; positionId: string; which: 'stopLoss' | 'takeProfit'; price: number }
+  /** The same for a working order that opted in (`TradingOrder.addStops`): dragged from the order's own line. */
+  | { type: 'addOrderStop'; orderId: string; which: 'stopLoss' | 'takeProfit' };
 
 /** A button drawn on a line, where it was drawn. */
 export interface LineButton {
@@ -30,6 +32,7 @@ const SLOP = 2;
 export function sameLineAction(a: LineButtonAction, b: LineButtonAction): boolean {
   if (a.type !== b.type) return false;
   if (a.type === 'cancelOrder') return a.orderId === (b as typeof a).orderId;
+  if (a.type === 'addOrderStop') return a.orderId === (b as typeof a).orderId && a.which === (b as typeof a).which;
   if (a.type === 'editOrderQuantity') { const other = b as typeof a; return a.orderId === other.orderId && a.quantity === other.quantity && a.price === other.price; }
   if (a.type === 'removeStop' || a.type === 'addStop') return a.positionId === (b as typeof a).positionId && a.which === (b as typeof a).which;
   return a.positionId === (b as typeof a).positionId;
