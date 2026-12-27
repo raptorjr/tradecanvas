@@ -8,6 +8,8 @@ export interface DragResult {
   id: string;
   newPrice: number;
   previousPrice: number;
+  /** It was dragged out of a button: there was none before. */
+  created?: boolean;
 }
 
 /** A position's prices a drag can move. */
@@ -65,6 +67,12 @@ export class TradingDragHandler {
     return this.start({ orderId: position.id, sourceType: which, startPrice: price, currentPrice: price, created: true }, y);
   }
 
+  /** The same for a working order that offers one, from the order's own line. */
+  beginOrderStop(order: TradingOrder, which: 'stopLoss' | 'takeProfit', y: number): boolean {
+    if (!order.addStops?.includes(which) || !Number.isFinite(order.price)) return false;
+    return this.start({ orderId: order.id, sourceType: which, startPrice: order.price, currentPrice: order.price, created: true }, y);
+  }
+
   private start(state: DragState, y: number): boolean {
     this.dragState = state;
     this.startY = y;
@@ -98,6 +106,7 @@ export class TradingDragHandler {
       id: state.orderId,
       newPrice: state.currentPrice,
       previousPrice: state.startPrice,
+      ...(state.created ? { created: true } : {}),
     };
   }
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { IndicatorPlot } from '@tradecanvas/commons';
 import { SessionVWAPIndicator } from '@tradecanvas/core';
-import { formatIndicatorValue, legendValues } from '../legendValues.js';
+import { formatIndicatorValue, legendValues, atrReadout } from '../legendValues.js';
 
 const COLORS = ['#first', '#second', '#third', '#fourth'];
 const plots = (...list: IndicatorPlot[]) => ({ plots: list });
@@ -72,4 +72,15 @@ describe('formatIndicatorValue', () => {
     expect(formatIndicatorValue(2.25, 'fr-FR')).toBe('2,25');
     expect(built).not.toHaveBeenCalled();
   });
+});
+
+it('keeps current ATR first and adds only the historical crosshair reading in parentheses', () => {
+  const current = [{ value: 6.25, color: '#first' }];
+  const past = [{ value: 4.5, color: '#first' }];
+  const format = (value: number) => value.toFixed(2);
+  expect(atrReadout(current, past, true, format)).toEqual([{ text: '6.25', color: '#first' }, { text: '(4.50)', color: null }]);
+  expect(atrReadout(current, past, false, format)).toEqual([{ text: '6.25', color: '#first' }]);
+  expect(atrReadout(current, [], true, format)).toEqual([{ text: '6.25', color: '#first' }]);
+  expect(atrReadout([], past, true, format)).toEqual([{ text: '— (4.50)', color: null }]);
+  expect(atrReadout([], [], false, format)).toEqual([]);
 });

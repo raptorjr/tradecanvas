@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { WidgetSelectionToolbar, type SelectionToolbarTarget } from '../WidgetSelectionToolbar.js';
 import { EN_TRANSLATOR } from '../i18n.js';
 
@@ -123,4 +123,58 @@ describe('the toolbar over a selected drawing', () => {
     expect(grip().tagName).not.toBe('BUTTON');
     expect(grip().getAttribute('aria-hidden')).toBe('true');
   });
+});
+
+it('docks in the empty shared toolbar space and preserves placement', () => {
+  const spacer = document.createElement('div');
+  const row = document.createElement('div');
+  row.append(spacer);
+  host.append(row);
+  const box = (x: number, y: number, width: number, height: number) => ({ x, y, left: x, top: y, right: x + width, bottom: y + height, width, height, toJSON: () => ({}) });
+  vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(box(0, 0, 1000, 600));
+  vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(box(0, 0, 1000, 40));
+  vi.spyOn(spacer, 'getBoundingClientRect').mockReturnValue(box(350, 20, 400, 0));
+  const state: import('../WidgetSelectionToolbar.js').SelectionToolbarWorkspace = { root: host, dock: () => spacer, placement: null, save: vi.fn() };
+  bar.setWorkspace(state);
+  Object.defineProperty(el(), 'offsetWidth', { value: 300, configurable: true });
+  Object.defineProperty(el(), 'offsetHeight', { value: 30, configurable: true });
+  bar.show(target(400, 300));
+  pointer(grip(), 'pointerdown', 350, 32);
+  pointer(document, 'pointermove', 400, 20);
+  pointer(document, 'pointerup', 400, 20);
+  expect(state.placement).toEqual({ mode: 'dock', fraction: 0.5 });
+  expect(el().classList.contains('tcw-sel-toolbar--docked')).toBe(true);
+  expect(at()).toEqual({ left: 400, top: 5 });
+  bar.hide();
+  bar.show(target(100, 500));
+  expect(at()).toEqual({ left: 400, top: 5 });
+  // Slide within the row, then beyond both ends without covering buttons.
+  pointer(grip(), 'pointerdown', 410, 20);
+  pointer(document, 'pointermove', 430, 20);
+  expect(at()).toEqual({ left: 420, top: 5 });
+  pointer(document, 'pointermove', 900, 20);
+  expect(at()).toEqual({ left: 446, top: 5 });
+  pointer(document, 'pointermove', 100, 20);
+  pointer(document, 'pointerup', 100, 20);
+  expect(at()).toEqual({ left: 354, top: 5 });
+  expect(state.placement).toEqual({ mode: 'dock', fraction: 0 });
+  bar.hide();
+  bar.show(target(100, 500));
+  expect(at()).toEqual({ left: 354, top: 5 });
+  vi.spyOn(spacer, 'getBoundingClientRect').mockReturnValue(box(350, 20, 100, 0));
+  bar.show(target(100, 500));
+  expect(el().classList.contains('tcw-sel-toolbar--docked')).toBe(false);
+  expect(state.placement).toEqual({ mode: 'dock', fraction: 0 });
+  vi.spyOn(spacer, 'getBoundingClientRect').mockReturnValue(box(350, 20, 500, 0));
+  bar.show(target(100, 500));
+  expect(el().classList.contains('tcw-sel-toolbar--docked')).toBe(true);
+  expect(at()).toEqual({ left: 354, top: 5 });
+  pointer(grip(), 'pointerdown', 364, 20);
+  pointer(document, 'pointermove', 400, 100);
+  pointer(document, 'pointerup', 400, 100);
+  expect(state.placement?.mode).toBe('float');
+  expect(el().classList.contains('tcw-sel-toolbar--docked')).toBe(false);
+  grip().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  expect(state.placement).toBeNull();
+  expect(el().classList.contains('tcw-sel-toolbar--docked')).toBe(false);
 });

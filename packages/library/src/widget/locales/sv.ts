@@ -185,6 +185,7 @@ export const SV_MESSAGES: WidgetMessages = {
   'nav.zoomOut': 'Zooma ut',
   'nav.scrollLeft': 'Rulla åt vänster',
   'nav.scrollRight': 'Rulla åt höger',
+  'nav.latest': 'Gå till senaste ljusstaken',
   'nav.reset': 'Återställ diagramvyn',
 
   // Screen readers

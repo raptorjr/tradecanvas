@@ -167,3 +167,87 @@ describe('ChartWidget settings undo', () => {
     expect(FakeChart.last.chartType).toBe('line');
   });
 });
+
+describe('settings opened by a host (`openSettings({ live })`)', () => {
+  beforeAll(preloadDialogs);
+  const dialog = () => document.querySelector<HTMLElement>('.tcw-set');
+  const set = (patch: object) => (widget as unknown as { chartSettings: { changeFromDialog(p: object): void } }).chartSettings.changeFromDialog(patch);
+  const kept = () => {
+    const heard: unknown[] = [];
+    widget.onSettingsChange((_settings, changed) => heard.push(changed));
+    return heard;
+  };
+
+  it('has no OK or Cancel, keeps each change as it is made and is one undo step', () => {
+    const heard = kept();
+    widget.openSettings({ live: true });
+    expect(dialog()!.querySelector('[data-act="ok"], [data-act="cancel"]')).toBeNull();
+    expect(dialog()!.querySelector('[data-act="template"]')).not.toBeNull();
+    const steps = FakeChart.last.steps.length;
+    set({ invertScale: true });
+    expect(heard).toHaveLength(1);
+    set({ highLowLines: true });
+    expect(heard).toHaveLength(2);
+    dialog()!.querySelector<HTMLElement>('.tcw-modal-close:not(.tcw-modal-back)')!.click();
+    expect(dialog()).toBeNull();
+    expect(FakeChart.last.inverted).toBe(true);
+    expect(FakeChart.last.steps).toHaveLength(steps + 1);
+    FakeChart.last.steps.at(-1)!.undo();
+    expect(FakeChart.last.inverted).toBe(false);
+    expect(widget.getSettings().highLowLines).toBe(false);
+  });
+
+  it('keeps the changes on Escape and on a press outside', () => {
+    widget.openSettings({ live: true });
+    set({ invertScale: true });
+    dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(FakeChart.last.inverted).toBe(true);
+    widget.openSettings({ live: true });
+    set({ invertScale: false });
+    const backdrop = dialog()!.parentElement!;
+    backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(dialog()).toBeNull();
+    expect(FakeChart.last.inverted).toBe(false);
+  });
+
+  it('goes back to where it was opened from, keeping the changes', () => {
+    const onBack = vi.fn();
+    widget.openSettings({ live: true, onBack });
+    set({ invertScale: true });
+    dialog()!.querySelector<HTMLElement>('.tcw-modal-back')!.click();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+    expect(FakeChart.last.inverted).toBe(true);
+  });
+
+  it('is as before without them: Escape cancels, and there is no back arrow', () => {
+    widget.openSettings();
+    expect(dialog()!.querySelector('.tcw-modal-back')).toBeNull();
+    expect(dialog()!.querySelector('[data-act="ok"]')).not.toBeNull();
+    set({ invertScale: true });
+    dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(FakeChart.last.inverted).toBe(false);
+  });
+});
+
+describe('a chart whose bars are the host’s', () => {
+  it('names the new symbol behind the bars after a switch', async () => {
+    const names = () => FakeChart.last.calls.filter(([name]) => name === 'setWatermark').map(([, text]) => text);
+    await widget.setSymbol('BBB');
+    expect(names().at(-1)).toBe('BBB');
+  });
+
+  it('has the auto-scale switch in the corner only when asked', () => {
+    expect(host.querySelector('.tcw-auto-corner')).toBeNull();
+    const phone = document.createElement('div');
+    document.body.appendChild(phone);
+    const other = new ChartWidget(phone, { symbol: 'AAA', symbols: ['AAA'], autoScaleCorner: true });
+    const button = phone.querySelector<HTMLElement>('.tcw-auto-corner')!;
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    button.click();
+    expect(FakeChart.last.calls).toContainEqual(['setAutoScale', false]);
+    other.destroy();
+    phone.remove();
+  });
+});

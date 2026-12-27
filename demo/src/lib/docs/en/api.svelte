@@ -136,6 +136,9 @@ chart.getVisibleTimeRange()             // { from, to }: the first and last bars
 <p id="long-ranges">
   <strong>Long ranges.</strong> A bar slot is never narrower than 0.25 px, so a range longer than that allows (26 years of days on a laptop) shows its newest part. In the widget a long range on the range bar switches to the timeframe whose bars fit, at 2 px a bar or more: 5Y of days goes to weeks, All to months; a short range goes back to the timeframe you picked, never finer. It switches only to timeframes your feed serves (or the bars here resample to). <code>{`features: { 'statusBar.rangeTimeframe': false }`}</code> keeps the timeframe. On a bare <code>Chart</code>, <code>minBarUnit</code> (an option, or <code>setMinBarUnit</code>) lets slots go down to 0.02 px, drawn a pixel column at a time.
 </p>
+<p>
+  <strong>Narrow screens.</strong> The price scale is as wide as its widest label or tag needs, and never under 70 px. On a phone, <code>minPriceAxisWidth: 48</code> gives the chart what short prices leave empty; longer prices still widen it.
+</p>
 
 <p>
   <strong>Price scale modes.</strong> Beyond regular and logarithmic, the axis
@@ -1185,6 +1188,8 @@ new ChartWidget(host, {
 })`}</code></pre>
 
 <h2>ChartWidgetGrid</h2>
+
+<p>Set <code>sharedSettingsStorageKey</code> to share confirmed Chart Settings across the grid and restore them in the same browser. Appearance overrides are stored per theme. Symbols, timeframes and viewport auto-scale stay on their own panes. With <code>sharedDrawingTools</code> enabled, the drawing palette follows the active toolbar across panes. Set <code>sharedDrawingToolsStorageKey</code> to remember the palette, tool and magnet after closing the grid.</p>
 <p>For host-clocked multi-chart workspaces, <code>SharedChartHistory</code> coordinates a paged <code>ChartHistorySource</code> with the active chart views and their exact timeframes. Call <code>sync(views, through)</code> with the complete set and a millisecond clock; set <code>resampleTimeframes: false</code> on the widgets. It shares source reads and aggregates, batches appends, and invalidates stale data on rewind. The host owns execution and the clock. Use <code>status(chart, through)</code> to detect stale views and <code>dispose()</code> on teardown. Full revealed chart histories remain available for indicators.</p>
 <p>For a host supplying its own historical bars, <code>onChartSymbolChange(widget, symbol)</code> identifies the cell that needs data; <code>widget.setHostTimeframes(timeframes, fallback)</code> changes that cell's interval whitelist and menu. <code>onChartMenuItems(widget, context)</code> scopes host menu actions to the originating cell; <code>onChartUnpark(widget, index)</code> runs once a parked cell has restored.</p>
 <p>

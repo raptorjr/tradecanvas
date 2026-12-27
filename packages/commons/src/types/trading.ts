@@ -15,9 +15,19 @@ export interface TradingOrder {
   quantity: number;
   label?: OrderLabel;
   draggable?: boolean;
+  /** Opt in to a host-handled quantity-tag click; no execution is performed by the chart. */
+  quantityEditable?: boolean;
+  /** Opt in to a host-owned integer quantity split-and-drag gesture on the working order's quantity tag. */
+  quantitySplitDraggable?: boolean;
   /** Stop-loss and take-profit the position gets when the order fills. */
   stopLoss?: number;
   takeProfit?: number;
+  /**
+   * Offer an SL and/or a TP button on the working order's tag, to drag out a
+   * stop-loss or take-profit for the position the order opens. The chart only
+   * reports it (`orderStopAdd`); what becomes of it is the host's.
+   */
+  addStops?: readonly ('stopLoss' | 'takeProfit')[];
   /** The distance the position's stop-loss trails the price by once the order fills (see `TradingPosition.trailingStop`). */
   trailingStop?: number;
   timeInForce?: TimeInForce;
@@ -147,6 +157,22 @@ export interface TradingConfig {
   protectiveAmountLabel?: (ctx: PositionLabelContext) => string;
   /** Optional extra pending order tag text at its displayed price, including during a drag. */
   orderDetailLabel?: (order: TradingOrder, price: number) => string;
+  /** Optional host preflight for merge previews of opted-in quantity-split orders. Must be synchronous and side-effect free. */
+  orderMergeAllowed?: (source: TradingOrder, destination: TradingOrder, quantity: number) => boolean;
+  /** Actual market tick size for exact-tick order dragging and merging. Missing or invalid disables merge snapping. */
+  orderMergeTickSize?: number;
+  /**
+   * Choose how many contracts to split off by sliding: while the quantity tag
+   * of a `quantitySplitDraggable` order is held, a row of numbers shows above
+   * the line. Sliding right picks more and left fewer; moving up or down fixes
+   * the number and takes that many along. Unset, no row shows.
+   */
+  quantityPicker?: {
+    /** The numbers offered on a line of more than ten contracts. Default: 1, 2, 3, 5, 10. */
+    presets?: readonly number[];
+  };
+  /** Optional display-only color for a working order at its displayed price. Undefined uses the side color. */
+  orderColor?: (order: TradingOrder, price: number) => string | undefined;
   depthOverlay?: DepthOverlayConfig;
   contextMenu?: { enabled?: boolean };
   /**

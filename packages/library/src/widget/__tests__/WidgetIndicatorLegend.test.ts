@@ -51,6 +51,7 @@ describe('an indicator legend’s values in a narrow chart', () => {
   it('hide when their box is narrower than a digit and an ellipsis, the name left to read alone', () => {
     legend.update([row('BB 20 2', ['97,527.61', '98,159.48', '96,895.74'])], { left: 0, top: 0 });
     const values = valuesOf('BB 20 2');
+    Object.defineProperty(values, 'scrollWidth', { value: 180 });
     values.style.fontSize = '11px';
     expect(FakeResizeObserver.last.observed.has(values)).toBe(true);
     FakeResizeObserver.last.resize(values, 6);
@@ -59,9 +60,20 @@ describe('an indicator legend’s values in a narrow chart', () => {
     expect(noRoom(values)).toBe(false);
   });
 
+  it('keeps a complete short ATR visible even below the ellipsis threshold', () => {
+    legend.update([row('ATR', ['2.1'])], { left: 0, top: 0 });
+    const values = valuesOf('ATR');
+    values.style.fontSize = '11px';
+    Object.defineProperty(values, 'clientWidth', { value: 14 });
+    Object.defineProperty(values, 'scrollWidth', { value: 14 });
+    FakeResizeObserver.last.resize(values, 14.25);
+    expect(noRoom(values)).toBe(false);
+  });
+
   it('measure the room against the size of their figures', () => {
     legend.update([row('EMA 21', ['98,159.48'])], { left: 0, top: 0 });
     const values = valuesOf('EMA 21');
+    Object.defineProperty(values, 'scrollWidth', { value: 75 });
     values.style.fontSize = '22px';
     FakeResizeObserver.last.resize(values, 24);
     expect(noRoom(values)).toBe(true);
@@ -273,5 +285,51 @@ describe('a legend row under a finger', () => {
     legend.destroy();
     press(document.body, 'touch');
     expect(open.classList.contains('tcw-ind-legend-row--open')).toBe(true);
+  });
+});
+
+ it('keeps a restored collapse choice through delayed rows and a temporary empty list', () => {
+    const overlay = { left: 0, top: 0 };
+    const toggle = host.querySelector<HTMLButtonElement>('.tcw-ind-legend-toggle')!;
+    legend.setCollapsed(true);
+    legend.update([row('A', ['1']), row('B', ['2'])], overlay);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    legend.update([], overlay);
+    expect(legend.isCollapsed()).toBe(true);
+    legend.update([row('A', ['1']), row('B', ['2']), row('C', ['3'])], overlay);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    expect(legend.isCollapsed()).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+it('pane readouts receive stable measured room even before pointer hover', () => {
+  legend.update([{ ...row('ATR 14', ['5.2']), pane: { x: 8, y: 200, width: 180 } }], { left: 0, top: 0 });
+  const el = host.querySelector<HTMLElement>('[data-instance="ATR 14"]')!;
+  expect(el.style.width).toBe('180px');
+  expect(valuesOf('ATR 14').textContent).toBe('5.2');
+  legend.update([row('ATR 14', ['5.8'])], { left: 0, top: 0 });
+  expect(el.style.width).toBe('');
+  expect(valuesOf('ATR 14').textContent).toBe('5.8');
+});
+
+describe('actual folded overlay footprint', () => {
+  it('reports the small toggle only while two or more overlay rows are folded', () => {
+    const sizes: ({ width: number; height: number; folded?: boolean } | null)[] = [];
+    const view = new WidgetIndicatorLegend(host, {
+      onToggleVisible: () => {}, onSettings: () => {}, onRemove: () => {}, onStackResize: size => sizes.push(size),
+    }, LABELS);
+    const stack = host.querySelectorAll<HTMLElement>('.tcw-ind-legend')[1];
+    Object.defineProperty(stack, 'offsetWidth', { configurable: true, value: 40 });
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, value: 28 });
+    view.update([row('EMA', ['1']), row('Sessions', [])], { left: 4, top: 40 });
+    view.setCollapsed(true);
+    expect(sizes.at(-1)).toEqual({ width: 40, height: 28, folded: true });
+    view.setCollapsed(false);
+    expect(sizes.at(-1)).toEqual({ width: 40, height: 28 });
+    view.setCollapsed(true);
+    view.update([row('Sessions', [])], { left: 4, top: 40 });
+    expect(sizes.at(-1)).toEqual({ width: 40, height: 28 });
+    view.destroy();
   });
 });

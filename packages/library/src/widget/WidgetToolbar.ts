@@ -432,7 +432,8 @@ export class WidgetToolbar {
       const alertsBtn = this.iconBtn('bell', this.t('toolbar.priceAlerts'), callbacks.onToggleAlerts);
       alertsBtn.dataset.role = 'alerts';
       alertsBtn.setAttribute('aria-pressed', 'false');
-      markPart(alertsBtn, 'alerts', 'toolbar.alerts');
+      if (callbacks.hostAlertsToolbar) markPart(alertsBtn, 'toolbar.alerts');
+      else markPart(alertsBtn, 'alerts', 'toolbar.alerts');
       el.appendChild(alertsBtn);
     }
 

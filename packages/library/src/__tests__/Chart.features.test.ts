@@ -102,3 +102,15 @@ describe('feature flags', () => {
     expect(make({}).isTimeframeAllowed('5m')).toBe(true);
   });
 });
+
+it('disables pinned candle gestures without disabling the crosshair', () => {
+  const chart = make({ pinnedTooltip: false });
+  const internals = chart as unknown as { interactionManager: { onAltClick: ((pos: {x:number;y:number})=>void) | null } };
+  expect(chart.getFeatures().pinnedTooltip).toBe(false);
+  expect(internals.interactionManager.onAltClick).toBeNull();
+  expect(chart.getFeatures().crosshair).toBe(true);
+  chart.setFeatures({ pinnedTooltip: true });
+  expect(typeof internals.interactionManager.onAltClick).toBe('function');
+  chart.setFeatures({ pinnedTooltip: false });
+  expect(internals.interactionManager.onAltClick).toBeNull();
+});

@@ -17,6 +17,7 @@ import type { Chart } from '../Chart.js';
 import type { ChartPlugin } from '../plugins/contracts.js';
 import type { ChartWidget } from './ChartWidget.js';
 import type { WatchlistList } from './WatchlistStore.js';
+import type { SettingsOpening, SettingsTab } from './WidgetSettings.js';
 
 /** The watchlist's lists and where its rows' quotes come from. */
 export interface WatchlistOptions {
@@ -48,7 +49,19 @@ export interface WatchlistOptions {
   onChange?: (lists: WatchlistList[], activeList: string) => void;
 }
 
+/** How `ChartWidget.openSettings` opens the Chart Settings. */
+export interface OpenSettingsOptions extends SettingsOpening {
+  /** The tab to open on; the Symbol tab unless given. */
+  tab?: SettingsTab;
+}
+
 export interface ChartWidgetOptions {
+  /**
+   * An auto-scale switch in the chart's corner, under the price scale and
+   * beside the time scale, lit while auto-scale is on. For a phone, where the
+   * status bar's switch is far from the scale or hidden. Default `false`.
+   */
+  autoScaleCorner?: boolean;
   /** Host-owned overlay layer, e.g. a fullscreen trading workspace. Defaults to document.body. */
   overlayContainer?: HTMLElement;
   symbol?: string;
@@ -140,6 +153,9 @@ export interface ChartWidgetOptions {
    * `desktop: true` uses the Notification API (asks permission on first use).
    */
   alertNotifications?: import('./AlertNotifier.js').AlertNotifyOptions;
+
+  /** Override the toolbar bell with a host-owned notification UI. Its button stays available when the native alerts capability is off; use `toolbar.alerts: false` to hide it. */
+  onAlertsToolbarClick?: (widget: ChartWidget) => void;
 
   /**
    * Object-tree panel — a layers button in the toolbar that opens a manager
@@ -633,6 +649,8 @@ export interface ToolbarCallbacks {
   onToggleTheme: () => void;
   onToggleReplay?: () => void;
   onToggleAlerts?: () => void;
+  /** The bell opens a host-owned UI independently of the native alerts capability. */
+  hostAlertsToolbar?: boolean;
   onToggleObjects?: () => void;
   /** Open or shut the watchlist: given when the widget has one. */
   onToggleWatchlist?: () => void;

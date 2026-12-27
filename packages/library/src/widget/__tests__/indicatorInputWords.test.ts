@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { IndicatorEngine, registerBuiltInIndicators } from '@tradecanvas/core';
 import { EN_TRANSLATOR, createTranslator, resolveMessages } from '../i18n.js';
 import { DE_MESSAGES } from '../locales/de.js';
-import { widgetIndicatorLabel } from '../indicatorInputWords.js';
+import { widgetIndicatorLabel, widgetChartLegendLabel } from '../indicatorInputWords.js';
 
 const engine = new IndicatorEngine();
 registerBuiltInIndicators(engine);
@@ -30,4 +30,14 @@ describe('an indicator’s label in the widget', () => {
     expect(widgetIndicatorLabel({ id: 'tdk', params: { type: 'sma' }, descriptor: own }, EN_TRANSLATOR)).toBe('TDK Đơn');
     expect(widgetIndicatorLabel({ id: 'tdk', params: { type: 'ema' }, descriptor: own }, EN_TRANSLATOR)).toBe('TDK');
   });
+});
+
+it('uses a compact ATR chart legend without changing the settings/object label', () => {
+  for (const period of [14, 21]) {
+    const atr = { id: 'atr', params: { period }, descriptor: descriptor('atr') };
+    expect(widgetChartLegendLabel(atr, EN_TRANSLATOR)).toBe('ATR');
+    expect(widgetIndicatorLabel(atr, EN_TRANSLATOR)).toBe(`ATR ${period}`);
+  }
+  const ema = { id: 'ema', params: { period: 21 }, descriptor: descriptor('ema') };
+  expect(widgetChartLegendLabel(ema, EN_TRANSLATOR)).toBe('EMA 21');
 });

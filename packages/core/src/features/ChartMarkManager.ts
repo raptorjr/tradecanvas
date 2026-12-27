@@ -1,5 +1,5 @@
 import { readChartMarks, MAX_CHART_MARKS, type ChartMark, type ChartMarkKind, type DataSeries, type Theme, type ViewportState } from '@tradecanvas/commons';
-import { barIndexToX, timestampToBarIndex } from '../viewport/ScaleMapping.js';
+import { barIndexToX, timestampToBarIndex, barTimeStep } from '../viewport/ScaleMapping.js';
 import { labelTextColor } from '../ui/axisValueLabels.js';
 
 /** A badge's diameter (px). */
@@ -144,8 +144,11 @@ export class ChartMarkManager {
     for (const mark of this.marks) {
       if (this.revealUntil !== null && (mark.time < this.revealFrom || mark.time >= this.revealUntil)) continue;
       const index = timestampToBarIndex(mark.time, data);
-      // Before the first bar, or past the one forming now: no bar to put it on.
-      if (index < 0 || index >= data.length) continue;
+      // Ordinary marks remain on real bars. Scheduled marks may use the
+      // same extrapolated slots as drawings and the time axis, never replay.
+      if (mark.time < data[0].time || index < 0) continue;
+      if (index >= data.length && (!mark.future || this.revealUntil !== null || barTimeStep(data) <= 0)) continue;
+      if (mark.future && mark.time > data[data.length - 1].time && barTimeStep(data) <= 0) continue;
       const x = barIndexToX(Math.floor(index), viewport);
       if (x < chartRect.x || x > chartRect.x + chartRect.width) continue;
       const last = badges[badges.length - 1];
@@ -199,7 +202,7 @@ export class ChartMarkManager {
   }
 
   private renderBadge(ctx: CanvasRenderingContext2D, badge: MarkBadge, theme: Theme, hovered: boolean): void {
-    const first = badge.marks[0];
+    const first = badge.marks.reduce((best, mark) => (mark.priority ?? 0) > (best.priority ?? 0) ? mark : best);
     const color = this.colorOf(first, theme);
     const radius = MARK_BADGE_SIZE / 2;
     // A ring of the ground around it, so it reads over a candle or a volume bar.
@@ -217,9 +220,15 @@ export class ChartMarkManager {
     }
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(badge.x, badge.y, radius, 0, Math.PI * 2);
+    if (first.shape === 'folder') {
+      const x = badge.x - radius, y = badge.y - radius;
+      ctx.moveTo(x, y + 2); ctx.lineTo(x + 7, y + 2);
+      ctx.lineTo(x + 10, y + 5); ctx.lineTo(x + 18, y + 5);
+      ctx.lineTo(x + 18, y + 16); ctx.lineTo(x, y + 16); ctx.closePath();
+    } else ctx.arc(badge.x, badge.y, radius, 0, Math.PI * 2);
     ctx.fill();
-    // One mark shows its letter; several, how many.
+    if (first.shape === 'folder' && badge.marks.length === 1) return;
+    // One circular mark shows its letter; several, how many.
     const text = badge.marks.length > 1 ? String(badge.marks.length) : first.label ?? KIND_LETTER[first.kind ?? 'event'];
     ctx.fillStyle = labelTextColor(color);
     ctx.font = `600 ${text.length > 1 ? 10 : 11}px ${theme.font.family}`;

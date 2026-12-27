@@ -63,6 +63,28 @@ describe('the crosshair’s price pill', () => {
   });
 });
 
+describe('the crosshair’s price step', () => {
+  it('writes the nearest price the market trades at, and leaves the pill under the pointer', () => {
+    const handler = new CrosshairHandler();
+    handler.setData(data);
+    handler.setPricePrecision(2);
+    const written = (step: number | null): number => {
+      handler.setPriceStep(step);
+      handler.onPointerMove({ x: 100, y: 201 });
+      const { ctx } = recorder();
+      const texts: string[] = [];
+      (ctx as unknown as { fillText: (t: string) => void }).fillText = (t) => { texts.push(t); };
+      handler.renderAxisLabels(ctx, viewport, LIGHT_THEME as Theme, data);
+      return Number(texts.find((t) => /^[\d,.]+$/.test(t))!.replaceAll(',', ''));
+    };
+    const exact = written(null);
+    const stepped = written(0.25);
+    expect(stepped % 0.25).toBe(0);
+    expect(Math.abs(stepped - exact)).toBeLessThanOrEqual(0.13);
+    expect(written(0)).toBe(exact);
+  });
+});
+
 describe('the crosshair’s time pill', () => {
   it('clears the time labels it would half cover, and only those', () => {
     const handler = new CrosshairHandler();

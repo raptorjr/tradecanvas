@@ -233,3 +233,19 @@ describe('Chart time zone', () => {
     expect(state().visibleRange.from).toBeGreaterThanOrEqual(first - 1);
   });
 });
+
+describe('latest-bar navigation', () => {
+  it('detects historical browsing and returns to latest without changing the zoom', () => {
+    expect(chart.isLatestBarOffscreen()).toBe(false);
+    chart.setData(hourly(2000));
+    expect(chart.isLatestBarOffscreen()).toBe(false);
+    chart.setVisibleRange(T0 + 100 * HOUR, T0 + 300 * HOUR);
+    expect(chart.isLatestBarOffscreen()).toBe(true);
+    const width = state().barWidth;
+    chart.scrollToEnd();
+    expect(chart.isLatestBarOffscreen()).toBe(false);
+    expect(state().barWidth).toBe(width);
+    chart.setData([]);
+    expect(chart.isLatestBarOffscreen()).toBe(false);
+  });
+});

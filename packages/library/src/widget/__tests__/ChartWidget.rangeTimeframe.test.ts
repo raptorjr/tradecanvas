@@ -155,3 +155,17 @@ it('replaces the host interval whitelist and falls back only if the current inte
   await widget.setTimeframe('1m');
   expect(widget.getTimeframe()).toBe('1m');
 });
+
+it('uses the native timeframe pins for host quick pickers and persists host edits', async () => {
+  localStorage.setItem('tcw:tf-favorites', JSON.stringify(['1m','15m','4h']));
+  widget = new ChartWidget(host, {symbol:'AAA',timeframe:'1m',watchlist:false});
+  await widget.setHostTimeframes(['1m','5m','15m','1h','4h'],'1m');
+  expect(widget.getTimeframeFavorites()).toEqual(['1m','15m','4h']);
+  widget.setTimeframeFavorite('15m',false);
+  widget.setTimeframeFavorite('5m',true);
+  widget.setTimeframeFavorite('5m',true);
+  widget.setTimeframeFavorite('1d',true);
+  expect(widget.getTimeframeFavorites()).toEqual(['1m','5m','4h']);
+  expect(JSON.parse(localStorage.getItem('tcw:tf-favorites')!)).toEqual(['1m','4h','5m']);
+  expect(widget.getTimeframe()).toBe('1m');
+});

@@ -2,9 +2,9 @@ import type { PriceScaleMode } from '@tradecanvas/commons';
 import { settingToTimezone, timezoneToSetting } from './widgetTimezones.js';
 import type { ChartSettingsState, SettingsStylePatch } from './types.js';
 import { SETTINGS_LOOK_KEYS } from './widgetSettingsLook.js';
-import type { WidgetSettings, SettingsTab } from './WidgetSettings.js';
+import type { WidgetSettings, SettingsTab, SettingsOpening } from './WidgetSettings.js';
 import { ChartTemplateStore } from './chartTemplates.js';
-import { ChartSettingsStore, readChartSettings, typesAtDefaults, typesWithSettings } from './chartSettingsStore.js';
+import { ChartSettingsStore, readChartSettings, settingsDelta, typesAtDefaults, typesWithSettings } from './chartSettingsStore.js';
 import { WidgetNamePrompt } from './WidgetNamePrompt.js';
 import { fill } from './i18n.js';
 import { type ChartStyleKey } from '@tradecanvas/commons';
@@ -18,6 +18,7 @@ const NOT_IN_LAYOUT = new Set<keyof ChartSettingsState>([...VIEWER_KEYS, 'autoSc
 
 /** What the chart settings read of the widget around them, and ask of them. */
 export interface ChartSettingsHost {
+  readonly autoScaleCorner: ChartWidget['autoScaleCorner'];
   readonly chart: ChartWidget['chart'];
   readonly comparing: ChartWidget['comparing'];
   readonly destroyed: ChartWidget['destroyed'];
@@ -44,6 +45,13 @@ export interface ChartSettingsHost {
 export class WidgetChartSettings {
   constructor(private readonly host: ChartSettingsHost) {}
 
+  readonly lookListeners = new Set<(theme: string, patch: SettingsStylePatch) => void>();
+
+  private publishLook(look: { theme: string; overrides: SettingsStylePatch } | null): void {
+    if (!look || (this.settingsEdit && !this.settingsEdit.live)) return;
+    for (const listener of this.lookListeners) listener(look.theme, look.overrides);
+  }
+
   /** The chart templates of the settings' Template menu, and the prompt that names a new one. */
   chartTemplates = new ChartTemplateStore();
 
@@ -61,6 +69,8 @@ export class WidgetChartSettings {
     styleKeys: Set<ChartStyleKey>;
     /** Whether percent compares held the price scale in percent on opening. */
     held: boolean;
+    /** Opened without OK and Cancel: each change is kept and told as it is made. */
+    live: boolean;
   } | null = null;
 
   /** The Chart Settings, followed by the open settings dialog (`followSettings`). */
@@ -102,14 +112,16 @@ export class WidgetChartSettings {
    */
   private linkSettings: { shown: Partial<ChartSettingsState>; own: Partial<ChartSettingsState> } | null = null;
 
-  readonly settingsListeners = new Set<(settings: ChartSettingsState) => void>();
+  readonly settingsListeners = new Set<(settings: ChartSettingsState, changed: Partial<ChartSettingsState>) => void>();
 
   /** Switches the host's features turned off: a setting kept, shared or in a layout can't turn them on. */
   settingsLocked: ReadonlySet<keyof ChartSettingsState> = new Set();
 
   /** The status bar's scale switches as the chart is now (a shared link or your code may have set it). */
   refreshScaleSwitches(): void {
-    this.host.statusBar?.setScale({ mode: this.host.chart.getScaleMode(), auto: this.host.chart.isAutoScale() });
+    const auto = this.host.chart.isAutoScale();
+    this.host.statusBar?.setScale({ mode: this.host.chart.getScaleMode(), auto });
+    this.host.autoScaleCorner?.setAttribute('aria-pressed', String(auto));
   }
 
   /** `mode` on, or back to a regular scale when it is on already, through the settings. */
@@ -187,11 +199,11 @@ export class WidgetChartSettings {
     if (this.host.chart.getScaleMode() !== mode) this.host.chart.setScaleMode(mode);
   }
 
-  openSettings(tab?: SettingsTab): void {
-    this.host.whenLoaded(this.host.settingsPart, () => this.host.featureState.settings, (dialog) => this.showSettings(dialog, tab));
+  openSettings(tab?: SettingsTab, how: SettingsOpening = {}): void {
+    this.host.whenLoaded(this.host.settingsPart, () => this.host.featureState.settings, (dialog) => this.showSettings(dialog, tab, how));
   }
 
-  private showSettings(dialog: WidgetSettings, tab?: SettingsTab): void {
+  private showSettings(dialog: WidgetSettings, tab?: SettingsTab, how: SettingsOpening = {}): void {
     if (dialog.isOpen()) return;
     // What it opens on is read now, once its code is in. The chart's own settings of its type (a layout may have brought them), its scale as a drag left it.
     this.syncSettingsFromChart();
@@ -200,8 +212,9 @@ export class WidgetChartSettings {
     this.markSettingsTold();
     this.settingsEdit = {
       settings: { ...this.settingsState }, style: this.settingsStyle(), keys: new Set(), styleKeys: new Set(), held: this.host.comparing.compareScaleHeld,
+      live: how.live === true,
     };
-    dialog.open(this.shownSettings(), this.host.state.chartType, tab);
+    dialog.open(this.shownSettings(), this.host.state.chartType, tab, how);
   }
 
   /** The settings closed: OK keeps what they changed as one undo step, Cancel puts it back as it was on opening. */
@@ -221,7 +234,7 @@ export class WidgetChartSettings {
     const heldAfter = this.host.comparing.compareScaleHeld;
     if (!keep) {
       // Put back as they were, which tells nobody: they are as last told.
-      this.restoreSettings(before, beforeStyle, scale ? edit.held : undefined);
+      this.restoreSettings(before, beforeStyle, scale ? edit.held : undefined, false);
       return;
     }
     const after = pick(this.getSettings());
@@ -236,6 +249,7 @@ export class WidgetChartSettings {
     }
     this.claimSettings(keys);
     this.publishSettings();
+    if (JSON.stringify(beforeStyle) !== JSON.stringify(afterStyle)) this.publishLook(afterStyle);
   }
 
   /**
@@ -248,6 +262,7 @@ export class WidgetChartSettings {
       this.claimSettings(keys);
       return;
     }
+    if (this.settingsEdit.live) this.claimSettings(keys);
     for (const key of keys) this.settingsEdit.keys.add(key);
     for (const key of styleKeys) this.settingsEdit.styleKeys.add(key);
   }
@@ -262,6 +277,7 @@ export class WidgetChartSettings {
     this.applySettings(settings);
     this.host.chart.resetOverrides([...SETTINGS_LOOK_KEYS], { layer: 'user' });
     this.host.chart.applyOverrides(template.style, { layer: 'user' });
+    this.publishLook(this.settingsStyle());
     this.host.settings?.refresh(this.shownSettings());
     this.host.say(fill(this.host.t('templates.applied'), { name }));
   }
@@ -323,7 +339,7 @@ export class WidgetChartSettings {
    * when the settings dialog closes with OK, never for Cancel or for a
    * change that leaves them as they were. Returns the function that stops it.
    */
-  onSettingsChange(listener: (settings: ChartSettingsState) => void): () => void {
+  onSettingsChange(listener: (settings: ChartSettingsState, changed: Partial<ChartSettingsState>) => void): () => void {
     this.settingsListeners.add(listener);
     return () => { this.settingsListeners.delete(listener); };
   }
@@ -412,13 +428,14 @@ export class WidgetChartSettings {
     const settings = this.getSettings();
     const json = JSON.stringify(settings);
     if (json === this.settingsPublished) return;
+    const changed = settingsDelta(settings, JSON.parse(this.settingsPublished) as ChartSettingsState, new Set());
     this.settingsPublished = json;
     this.settingsStore?.save(this.ownSettings(settings), this.settingsDefaults);
     // Each its own copy: a listener that changes what it gets changes nothing else.
     for (const listener of [...this.settingsListeners]) {
       // One that throws is the host's bug: said, and the others still hear.
       try {
-        listener(JSON.parse(json) as ChartSettingsState);
+        listener(JSON.parse(json) as ChartSettingsState, structuredClone(changed));
       } catch (err: unknown) {
         console.error('[TradeCanvas] An onSettingsChange listener threw:', err);
       }
@@ -513,7 +530,7 @@ export class WidgetChartSettings {
       this.host.chart.setChartTypeOptions({ ...typesAtDefaults(), ...patch.chartTypeOptions });
     }
     // Kept and told once done: an open dialog's changes wait for its OK or Cancel.
-    if (told && !this.settingsEdit) this.publishSettings();
+    if (told && (!this.settingsEdit || this.settingsEdit.live)) this.publishSettings();
   }
 
   resetSettings(): void {
@@ -528,8 +545,10 @@ export class WidgetChartSettings {
     const afterStyle = this.settingsStyle();
     this.host.settings?.refresh(this.shownSettings());
     // In the open settings, OK records it with the rest.
+    if (this.settingsEdit?.live) this.publishLook(afterStyle);
     if (this.settingsEdit || JSON.stringify([before, beforeStyle]) === JSON.stringify([after, afterStyle])) return;
     this.host.chart.recordUndo({ undo: () => this.restoreSettings(before, beforeStyle), redo: () => this.restoreSettings(after, afterStyle) });
+    this.publishLook(afterStyle);
   }
 
   /**
@@ -545,12 +564,14 @@ export class WidgetChartSettings {
     const before = this.settingsStyle(keys);
     this.host.chart.applyOverrides(patch, { layer: 'user' });
     const after = this.settingsStyle(keys);
+    if (this.settingsEdit?.live) this.publishLook(this.settingsStyle());
     if (this.settingsEdit || JSON.stringify(before) === JSON.stringify(after)) return;
     this.host.chart.recordUndo({
       subject: `style:${Object.keys(patch).sort().join(',')}`,
       undo: () => this.restoreSettings({}, before),
       redo: () => this.restoreSettings({}, after),
     });
+    this.publishLook(after);
   }
 
   /**
@@ -599,12 +620,13 @@ export class WidgetChartSettings {
    * Settings back as they were (an undo or redo), shown in the settings if
    * they're open; `held` puts back whether percent compares held the scale.
    */
-  private restoreSettings(values: Partial<ChartSettingsState>, style: { theme: string; overrides: SettingsStylePatch } | null = null, held?: boolean): void {
+  private restoreSettings(values: Partial<ChartSettingsState>, style: { theme: string; overrides: SettingsStylePatch } | null = null, held?: boolean, publish = true): void {
     if (held !== undefined) this.host.comparing.compareScaleHeld = held && this.host.comparing.compares.length > 0;
     this.applySettings(values);
     // The look picked on another theme stays with that theme.
     if (style && style.theme === (this.host.chart.getTheme()?.name ?? '')) {
       this.host.chart.applyOverrides(style.overrides, { layer: 'user' });
+      if (publish) this.publishLook(style);
     }
     this.host.settings?.refresh(this.shownSettings());
   }

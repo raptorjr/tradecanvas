@@ -719,9 +719,15 @@ export class DrawingManager {
     Object.assign(this.activeStyle, style);
   }
 
+  private readonly toolStyles = new Map<DrawingToolType, Partial<DrawingStyle>>();
+
+  setToolStyle(type: DrawingToolType, style: Partial<DrawingStyle>): void {
+    this.toolStyles.set(type, { ...style });
+  }
+
   /** Current style applied to newly created drawings. */
   getActiveStyle(): DrawingStyle {
-    return { ...this.activeStyle };
+    return { ...this.activeStyle, ...(this.activeTool ? this.toolStyles.get(this.activeTool) : undefined) };
   }
 
   /**
@@ -731,7 +737,7 @@ export class DrawingManager {
   setSelectedDrawingStyle(style: Partial<DrawingStyle>, id?: string): boolean {
     // Without an explicit id, every selected drawing is restyled together.
     const targetIds = id ? [id] : this.getSelectedDrawingIds();
-    let changed = false;
+    const changed: string[] = [];
     this.batchUndo(() => {
       for (const targetId of targetIds) {
         const drawing = this.drawings.find((d) => d.id === targetId);
@@ -739,11 +745,13 @@ export class DrawingManager {
         const before = cloneDrawing(drawing);
         drawing.style = { ...drawing.style, ...style };
         this.record({ type: 'drawingModify', before, after: cloneDrawing(drawing) });
-        changed = true;
+        changed.push(drawing.id);
       }
     });
-    if (changed) this.requestRender?.();
-    return changed;
+    // Grid synchronization and layout persistence listen to this event.
+    for (const id of changed) this.eventCallback?.('drawingUpdate', { id });
+    if (changed.length) this.requestRender?.();
+    return changed.length > 0;
   }
 
   // --- Pointer events (returns true if consumed) ---
@@ -834,15 +842,17 @@ export class DrawingManager {
     if (this.state === 'moving' || this.state === 'resizing') {
       // Record undo for the completed move/resize — not for a press that
       // only selected the drawing without moving it.
-      const moved = this.drag.end();
+      const moved = this.drag.end().filter(({ before, drawing }) =>
+        !(sameAnchors(drawing.anchors, before.anchors) && sameOptions(drawing.options, before.options)));
       this.batchUndo(() => {
         for (const { before, drawing } of moved) {
-          if (!(sameAnchors(drawing.anchors, before.anchors) && sameOptions(drawing.options, before.options))) {
-            this.record({ type: 'drawingModify', before, after: cloneDrawing(drawing) });
-          }
+          this.record({ type: 'drawingModify', before, after: cloneDrawing(drawing) });
         }
       });
       this.state = 'selected';
+      // Match edits, nudges and undo/redo: notify consumers only when
+      // the final drag commits, not for transient pointer movement.
+      for (const { drawing } of moved) this.eventCallback?.('drawingUpdate', { id: drawing.id });
       // The handle in hand goes back to a ring.
       this.requestRender?.();
       return true;
@@ -866,6 +876,21 @@ export class DrawingManager {
     if (!id) return false;
     this.pendingCopy = { pos, id };
     return true;
+  }
+
+  /** Read-only hit test in the same order as a normal selection press.
+   * Includes selected handles (with touch reach), without selecting or moving anything.
+   */
+  drawingPressTargetAt(pos: Point, main: ViewportState, reach: DrawingReach = MOUSE_REACH): string | null {
+    const scope = this.scopeAt(pos, main);
+    if (!scope) return null;
+    const selected = this.drawings.find(d => d.id === this.selection.primary);
+    if (selected && this.shown(selected) && !selected.locked && selected.paneId === scope.pane) {
+      const plugin = this.registry.get(selected.type);
+      if (plugin && (plugin.hitTestAnchor(pos, selected, scope.viewport, reach.handle) >= 0
+          || plugin.hitTest(pos, selected, scope.viewport, reach.line))) return selected.id;
+    }
+    return this.drawingAt(pos, main, reach.line);
   }
 
   /** A press on a handle of the selected, unlocked drawing begins reshaping it. */
@@ -1331,7 +1356,8 @@ export class DrawingManager {
     }
     if (patch.style) drawing.style = { ...drawing.style, ...patch.style };
     if (patch.options) {
-      const options = { ...drawing.options, ...sanitizeDrawingOptions(this.optionDefs(drawing.type), patch.options) };
+      const defs = this.optionDefs(drawing.type);
+      const options = { ...savedDrawingOptions(defs, drawing.options), ...sanitizeDrawingOptions(defs, patch.options) };
       drawing.options = Object.keys(options).length > 0 ? options : undefined;
     }
     if (patch.name !== undefined) {
@@ -1678,7 +1704,7 @@ export class DrawingManager {
       id: newDrawingId(),
       type,
       anchors: [],
-      style: { ...this.activeStyle },
+      style: this.getActiveStyle(),
       visible: true,
       locked: false,
       options: this.initialOptions(type),
@@ -1843,8 +1869,8 @@ export class DrawingManager {
       if (drawing === target || !this.shown(drawing)) continue;
       const descriptor = this.registry.get(drawing.type)?.descriptor;
       if (!descriptor || !isLevelLine(descriptor)) continue;
-      // A line whose price was turned off says it nowhere, the axis included.
-      if (drawing.options?.showPrice === false) continue;
+      if (descriptor.options?.showPriceOnAxis && (drawing.options?.showPriceOnAxis ?? drawing.options?.showPrice) === false) continue;
+      if (!descriptor.options?.showPriceOnAxis && drawing.options?.showPrice === false) continue;
       const span = this.axisSpanOf(drawing, main);
       if (span) spans.push(span);
     }
@@ -1858,6 +1884,7 @@ export class DrawingManager {
   private axisSpanOf(drawing: DrawingState, main: ViewportState): AxisSpan | null {
     const plugin = this.registry.get(drawing.type);
     const viewport = this.viewportFor(drawing.paneId, main);
+    if (plugin?.descriptor.options?.showPriceOnAxis && (drawing.options?.showPriceOnAxis ?? drawing.options?.showPrice) === false) return null;
     const extent = plugin && viewport ? drawingAxisSpan(drawing, plugin.descriptor) : null;
     return extent && viewport ? { ...extent, color: drawing.style.color, viewport } : null;
   }

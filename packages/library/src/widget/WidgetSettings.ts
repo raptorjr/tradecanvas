@@ -16,6 +16,14 @@ import { fill, type MessageKey, type Translator } from './i18n.js';
 export type SettingsTab = 'symbol' | 'statusLine' | 'scales' | 'appearance' | 'layers' | 'trading';
 type Tab = SettingsTab;
 
+/** How the settings open, when not as the toolbar opens them. */
+export interface SettingsOpening {
+  /** No OK or Cancel: each change is kept as it is made, and closing keeps them all as one undo step. */
+  live?: boolean;
+  /** Adds a back arrow, which closes the settings (keeping the changes) and calls this. */
+  onBack?: () => void;
+}
+
 /** The tabs down the side, in the order a trader looks: the symbol first, the trading colours last. */
 const TABS: readonly { id: Tab; icon: string }[] = [
   { id: 'symbol', icon: 'chartType:candlestick' },
@@ -63,6 +71,7 @@ export class WidgetSettings {
   /** The look's rows on view, each showing the chart's value again (a change to one moves others: a wick with its body). */
   private lookRows: { el: HTMLElement; sync: () => void }[] = [];
   private returnFocus: HTMLElement | null = null;
+  private how: SettingsOpening = {};
   private readonly uid = nextSettingsId++;
 
   /**
@@ -91,12 +100,13 @@ export class WidgetSettings {
   }
 
   /** Open on `tab` (the Symbol tab unless asked: the price axis's menu asks for Scales). */
-  open(currentSettings: ChartSettingsState, chartType: ChartType | null = null, tab: SettingsTab = 'symbol'): void {
+  open(currentSettings: ChartSettingsState, chartType: ChartType | null = null, tab: SettingsTab = 'symbol', how: SettingsOpening = {}): void {
     if (this.modal) this.remove();
     this.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.currentSettings = { ...currentSettings };
     this.chartType = chartType;
     this.currentTab = tab;
+    this.how = how;
     this.buildModal();
     this.tabButtons.find((b) => b.dataset.tab === tab)?.focus();
   }
@@ -161,6 +171,11 @@ export class WidgetSettings {
     this.returnFocus = null;
   }
 
+  /** Closed without a choice (its x, Escape, a press outside): as Cancel, or kept where there is none. */
+  private dismiss(): void {
+    this.finish(this.how.live === true);
+  }
+
   private remove(): void {
     this.menu?.destroy();
     this.menu = null;
@@ -178,7 +193,7 @@ export class WidgetSettings {
       pressedBackdrop = e.target === backdrop;
     });
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop && pressedBackdrop) this.finish(false);
+      if (e.target === backdrop && pressedBackdrop) this.dismiss();
       pressedBackdrop = false;
     });
     const modal = document.createElement('div');
@@ -191,7 +206,7 @@ export class WidgetSettings {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        this.finish(false);
+        this.dismiss();
         return;
       }
       keepTabInside(e, modal);
@@ -216,7 +231,21 @@ export class WidgetSettings {
     closeBtn.className = 'tcw-modal-close';
     closeBtn.setAttribute('aria-label', this.t('common.close'));
     closeBtn.innerHTML = createIcon('x', 16);
-    closeBtn.addEventListener('click', () => this.finish(false));
+    closeBtn.addEventListener('click', () => this.dismiss());
+    const { onBack } = this.how;
+    if (onBack) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'tcw-modal-close tcw-modal-back';
+      back.setAttribute('aria-label', this.t('common.back'));
+      back.innerHTML = createIcon('chevronLeft', 16);
+      back.addEventListener('click', () => {
+        this.finish(true);
+        onBack();
+      });
+      header.classList.add('tcw-has-back');
+      header.append(back);
+    }
     header.append(title, closeBtn);
     return header;
   }
@@ -265,6 +294,10 @@ export class WidgetSettings {
     template.innerHTML = `<span></span>${createIcon('chevronDown', 12)}`;
     template.querySelector('span')!.textContent = this.t('settings.template');
     this.templateBtn = template;
+    if (this.how.live) {
+      footer.append(template);
+      return footer;
+    }
     const end = document.createElement('div');
     end.className = 'tcw-footer-end';
     end.append(

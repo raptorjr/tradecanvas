@@ -22,6 +22,12 @@ export interface ChartMark {
   url?: string;
   /** The badge's colour; the kind's without one. */
   color?: string;
+  /** Optional folder-shaped badge; the default remains circular. */
+  shape?: 'folder';
+  /** Higher priority wins the appearance of a clustered badge. */
+  priority?: number;
+  /** Allow placement in extrapolated future time slots (not during replay). */
+  future?: boolean;
 }
 
 const KINDS: readonly ChartMarkKind[] = ['news', 'earnings', 'dividend', 'split', 'event'];
@@ -78,6 +84,9 @@ export function readChartMarks(raw: unknown, limit = MAX_CHART_MARKS): ChartMark
     if (url) mark.url = url;
     const color = text(r.color, MAX_COLOR);
     if (color) mark.color = color;
+    if (r.shape === 'folder') mark.shape = 'folder';
+    if (typeof r.priority === 'number' && Number.isFinite(r.priority)) mark.priority = Math.max(0, Math.min(100, r.priority));
+    if (r.future === true) mark.future = true;
     marks.push(mark);
   });
   return marks.sort((a, b) => a.time - b.time);

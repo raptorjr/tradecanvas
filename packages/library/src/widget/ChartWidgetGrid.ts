@@ -1,7 +1,7 @@
-import type { ChartStyleOverrides, ChartStyleOverridesPatch, DataAdapter, DrawingState, Theme, ThemeName, VisibleRangeChangePayload } from '@tradecanvas/commons';
-import { tickerOf } from '@tradecanvas/commons';
+import type { ChartStyleOverrides, ChartStyleOverridesPatch, DataAdapter, DrawingOptions, DrawingState, DrawingStyle, DrawingToolType, Theme, ThemeName, VisibleRangeChangePayload } from '@tradecanvas/commons';
+import { readChartStyleOverrides, tickerOf } from '@tradecanvas/commons';
 import { ChartWidget } from './ChartWidget.js';
-import type { ChartWidgetOptions, WidgetLayoutsOptions, ChartMenuItemsContext, WidgetMenuItem } from './types.js';
+import type { ChartWidgetOptions, ChartSettingsState, WidgetLayoutsOptions, ChartMenuItemsContext, WidgetMenuItem } from './types.js';
 import { readWidgetFeatures, type WidgetFeatures } from './widgetFeatures.js';
 import { GRID_LAYOUT_SHAPES, GRID_LAYOUTS, gridAreas, gridChartCount, isGridLayout, placeGridCell, type GridLayout, type GridShape } from '../grid/gridShapes.js';
 import { GridLayoutPicker } from './GridLayoutPicker.js';
@@ -13,11 +13,17 @@ import { WidgetLayoutsUI } from './WidgetLayoutsUI.js';
 import { LayoutSession } from '../state/LayoutSession.js';
 import { localStorageLayouts, type SavedLayout } from '../state/layoutStorage.js';
 import { parseLayoutJson, readWidgetLayout, type WidgetLayoutContent } from './widgetLayout.js';
-import { settingsStoreKey } from './chartSettingsStore.js';
+import { readChartSettings, settingsStoreKey } from './chartSettingsStore.js';
 import { utcToWallTime } from './wallTime.js';
 import { isKeyTarget, isTyping, registerKeyRoot } from './keyTarget.js';
 import { applyWidgetUI, resolveWidgetUI, type ResolvedWidgetUI, type WidgetUIPreset, type WidgetUITheme } from './widgetUI.js';
 import { watchNarrow } from './narrowMode.js';
+import { type DrawingControlsState, readDrawingControls, saveDrawingControls } from './drawingControlsState.js';
+import { browserStorage } from './pageEnv.js';
+import type { SelectionToolbarPlacement, SelectionToolbarWorkspace } from './WidgetSelectionToolbar.js';
+
+// Dragging the price axis changes auto-scale as part of the individual viewport.
+const PANE_SETTINGS = new Set<keyof ChartSettingsState>(['autoScale', 'logScale']);
 
 /** What the charts of a grid follow from each other. */
 export interface WidgetGridSync {
@@ -69,8 +75,12 @@ export interface ChartWidgetGridOptions {
   layoutPickerInToolbar?: boolean;
   /** Replace the symbol info button with a symbol-only sync toggle in the shared toolbar. Default `false`. */
   symbolSyncInToolbar?: boolean;
-  /** Show the drawing sidebar only on the active chart. Default `false`. */
+  /** Share drawing controls across the grid and show one drawing sidebar. Default `false`. */
   sharedDrawingTools?: boolean;
+  /** Optional browser-local key for remembering shared drawing controls across sessions. */
+  sharedDrawingToolsStorageKey?: string;
+  /** Opt in to shared chart settings and keep confirmed changes under this browser-local key. */
+  sharedSettingsStorageKey?: string;
   /** The chart in use changed (pressed, or the grid shrank). */
   onActiveChange?: (index: number, widget: ChartWidget) => void;
   /** A chart was made: at the start, and when the grid grows. Feed it data, add indicators… */
@@ -132,10 +142,13 @@ export class ChartWidgetGrid {
   private cellsEl: HTMLDivElement;
   private sharedToolbarEl: HTMLDivElement | null = null;
   private sharedDrawingToolsEl: HTMLDivElement | null = null;
+  private sharedDrawingControls: DrawingControlsState | null = null;
+  private selectionWorkspace: SelectionToolbarWorkspace | null = null;
   private sharedStatusBarEl: HTMLDivElement | null = null;
   private cells: Cell[] = [];
   private layout: GridLayout;
   private sync: WidgetGridSync;
+  private crosshairPriceSync = false;
   private active = 0;
   /** The chart under the pointer: scrolling there moves the others. */
   private hovered: Cell | null = null;
@@ -162,6 +175,9 @@ export class ChartWidgetGrid {
   private layoutsUI: WidgetLayoutsUI | null = null;
   private readonly t: Translator;
   private destroyed = false;
+  private sharedSettings: Partial<ChartSettingsState> = {};
+  private sharedLooks = new Map<string, ChartStyleOverridesPatch>();
+  private sharedDrawingDefaults = new Map<DrawingToolType, { options: DrawingOptions; style: Partial<DrawingStyle> }>();
   private unregisterKeys: () => void = () => {};
   private readonly onKeyDown = (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== 's' && e.key !== 'S')) return;
@@ -174,6 +190,14 @@ export class ChartWidgetGrid {
   constructor(container: HTMLElement, private readonly options: ChartWidgetGridOptions = {}) {
     this.layout = isGridLayout(options.layout) ? options.layout : '1x2';
     this.sync = { ...DEFAULT_GRID_SYNC, ...options.sync };
+    if (options.sharedSettingsStorageKey) {
+      try {
+        this.sharedSettings = readChartSettings(JSON.parse(browserStorage()?.getItem(options.sharedSettingsStorageKey) ?? 'null'), PANE_SETTINGS);
+      } catch { /* Unreadable storage leaves the layout settings in place. */ }
+    }
+    if (options.sharedDrawingTools && options.sharedDrawingToolsStorageKey) {
+      this.sharedDrawingControls = readDrawingControls(browserStorage(), options.sharedDrawingToolsStorageKey);
+    }
     if (options.symbolSyncInToolbar && !options.sharedToolbar) throw new Error('symbolSyncInToolbar requires sharedToolbar.');
     if (options.layoutPickerInToolbar && !options.sharedToolbar) {
       throw new Error('layoutPickerInToolbar requires sharedToolbar.');
@@ -196,6 +220,22 @@ export class ChartWidgetGrid {
         this.sharedToolbarEl.appendChild(this.layoutPicker.button);
       }
       this.root.appendChild(this.sharedToolbarEl);
+    }
+    if (options.sharedDrawingTools && this.sharedToolbarEl) {
+      // Placement depends on screen size, not on the saved chart or symbol.
+      const key = options.sharedDrawingToolsStorageKey ? options.sharedDrawingToolsStorageKey + ':selection-toolbar' : null;
+      let placement: SelectionToolbarPlacement = null;
+      try {
+        const raw = key ? JSON.parse(browserStorage()?.getItem(key) ?? 'null') : null;
+        if (raw?.mode === 'dock') placement = { mode: 'dock', fraction: Number.isFinite(raw.fraction) ? Math.max(0, Math.min(1, raw.fraction)) : 0.5 };
+        else if (raw?.mode === 'float' && Number.isFinite(raw.left) && Number.isFinite(raw.top)) placement = { mode: 'float', left: raw.left, top: raw.top };
+      } catch { /* Invalid or unavailable local placement. */ }
+      const state: SelectionToolbarWorkspace = {
+        root: this.root, placement,
+        dock: () => this.sharedToolbarEl?.querySelector<HTMLElement>('.tcw-toolbar-spacer') ?? null,
+        save: () => { try { if (key) browserStorage()?.setItem(key, JSON.stringify(state.placement)); } catch { /* Still shared in memory. */ } },
+      };
+      this.selectionWorkspace = state;
     }
     const workspace = document.createElement('div');
     workspace.className = 'tcw-grid-workspace';
@@ -346,10 +386,22 @@ export class ChartWidgetGrid {
     return resolveWidgetUI(this.uiTheme ?? this.options.widget?.ui);
   }
 
+  /** Crosshair mode for host controls; prices are mirrored only for identical symbols. */
+  setCrosshairSyncMode(mode: 'off' | 'time' | 'both'): void {
+    const next = mode === 'both';
+    if (next === this.crosshairPriceSync && this.sync.crosshair === (mode !== 'off')) return;
+    if (next !== this.crosshairPriceSync) {
+      this.crosshairPriceSync = next;
+      for (const c of this.cells) c.widget.getChart().setCrosshairTime(null);
+    }
+    this.setSync({ crosshair: mode !== 'off' });
+  }
+
   setSync(patch: Partial<WidgetGridSync>): void {
     const before = this.sync;
     this.sync = { ...this.sync, ...patch };
     if (before.crosshair && !this.sync.crosshair) for (const c of this.cells) c.widget.getChart().setCrosshairTime(null);
+    for (const c of this.cells) c.widget.getChart().setCrosshairPriceTracking(this.sync.crosshair && this.crosshairPriceSync);
     // Switched on: line the others up with the active chart now.
     const source = this.cells[this.active];
     if (source && !this.relaying) {
@@ -424,6 +476,7 @@ export class ChartWidgetGrid {
       this.parked.clear();
       this.setLayout(content.layout);
       this.sync = { ...content.sync };
+      for (const c of this.cells) { c.widget.getChart().setCrosshairTime(null); c.widget.getChart().setCrosshairPriceTracking(this.sync.crosshair && this.crosshairPriceSync); }
       this.renderBar();
       const count = this.cells.length;
       content.cells.slice(count).forEach((cell, i) => this.parked.set(count + i, cell));
@@ -432,6 +485,10 @@ export class ChartWidgetGrid {
       this.relayDepth--;
     }
     if (this.destroyed) return;
+    this.applySharedDrawingControls();
+    if (this.options.sharedSettingsStorageKey) this.quietly(() => {
+      for (const { widget } of this.cells) this.applySharedSettings(widget);
+    });
     this.setActive(Math.min(Math.max(0, content.active), this.cells.length - 1));
     this.renderTabs();
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -519,6 +576,7 @@ export class ChartWidgetGrid {
         own.onSymbolChange?.(symbol);
         shared.onSymbolChange?.(symbol);
         if (cell.widget) this.options.onChartSymbolChange?.(cell.widget, symbol);
+        for (const c of this.cells) c.widget.getChart().setCrosshairTime(null);
         if (this.sync.symbol) this.relay(cell, (w) => void w.setSymbol(symbol));
         this.renderTabs();
         this.session?.changed();
@@ -541,7 +599,23 @@ export class ChartWidgetGrid {
     if (Object.keys(this.styleOverrides).length > 0) widget.getChart().applyOverrides(this.styleOverrides);
     // And the switches.
     if (Object.keys(this.featureSwitches).length > 0) widget.setFeatures(this.featureSwitches);
+    if (this.options.sharedSettingsStorageKey) this.applySharedSettings(widget);
     this.wireCell(cell);
+    if (this.options.sharedDrawingTools) {
+      this.sharedDrawingControls ??= widget.getDrawingControls();
+      widget.setDrawingControls(this.sharedDrawingControls);
+      for (const [type, { options, style }] of this.sharedDrawingDefaults) widget.applyDrawingDefault(type, options, style);
+      widget.onDrawingDefaultChange((type, options, style) => {
+        this.sharedDrawingDefaults.set(type, { options, style });
+        this.relay(cell, other => other.applyDrawingDefault(type, options, style));
+      });
+      widget.onDrawingControlsChange(controls => {
+        if (this.destroyed || this.relaying) return;
+        this.sharedDrawingControls = controls;
+        this.relay(cell, other => other.setDrawingControls(controls));
+        if (this.options.sharedDrawingToolsStorageKey) saveDrawingControls(browserStorage(), this.options.sharedDrawingToolsStorageKey, controls);
+      });
+    }
     el.addEventListener('pointerdown', () => this.setActive(this.cells.indexOf(cell)), true);
     el.addEventListener('pointerenter', () => { this.hovered = cell; });
     el.addEventListener('pointerleave', () => { if (this.hovered === cell) this.hovered = null; });
@@ -553,10 +627,16 @@ export class ChartWidgetGrid {
   private wireCell(cell: Cell): void {
     const chart = cell.widget.getChart();
     const others = () => this.cells.filter((c) => c !== cell);
+    chart.setCrosshairPriceTracking(this.sync.crosshair && this.crosshairPriceSync);
     chart.on('crosshairMove', (e) => {
-      const time = (e.payload as { bar?: { time: number } }).bar?.time;
+      const payload = e.payload as { time?: number; bar?: { time: number }; price?: number };
+      const time = payload.time ?? payload.bar?.time;
       if (!this.sync.crosshair || time === undefined) return;
-      for (const other of others()) other.widget.getChart().setCrosshairTime(time);
+      for (const other of others()) {
+        if (this.crosshairPriceSync && cell.widget.getSymbol() === other.widget.getSymbol() && Number.isFinite(payload.price)) {
+          other.widget.getChart().setCrosshairTime(time, payload.price);
+        } else other.widget.getChart().setCrosshairTime(time);
+      }
     });
     chart.on('crosshairLeave', () => {
       if (!this.sync.crosshair) return;
@@ -600,9 +680,33 @@ export class ChartWidgetGrid {
       });
     });
     chart.on('stateChange', () => this.session?.changed());
+    cell.widget.onIndicatorLegendCollapseChange(() => this.session?.changed());
     // A chart's settings are in the grid's layout too.
-    cell.widget.onSettingsChange(() => this.session?.changed());
+    cell.widget.onSettingsPatch(changed => {
+      this.session?.changed();
+      const key = this.options.sharedSettingsStorageKey;
+      if (!key || this.destroyed || this.relaying) return;
+      const patch = readChartSettings(changed, PANE_SETTINGS);
+      if (Object.keys(patch).length === 0) return;
+      this.sharedSettings = { ...this.sharedSettings, ...patch };
+      this.relay(cell, other => other.setSettings(patch));
+      try {
+        browserStorage()?.setItem(key, JSON.stringify(this.sharedSettings));
+      } catch { /* The other charts still receive the setting. */ }
+    });
+    if (this.options.sharedSettingsStorageKey) cell.widget.onSettingsLookChange((theme, patch) => {
+      if (this.destroyed || this.relaying) return;
+      const look = { ...this.sharedLook(theme), ...patch };
+      this.sharedLooks.set(theme, look);
+      this.relay(cell, other => {
+        if (other.getChart().getTheme()?.name === theme) other.getChart().applyOverrides(patch, { layer: 'user' });
+      });
+      try {
+        browserStorage()?.setItem(this.sharedLookKey(theme), JSON.stringify(look));
+      } catch { /* The other charts still receive the setting. */ }
+    });
     chart.on('themeChange', () => {
+      if (this.options.sharedSettingsStorageKey) this.applySharedLook(cell.widget);
       if (!this.relaying) this.followTheme(cell);
     });
   }
@@ -641,12 +745,49 @@ export class ChartWidgetGrid {
       .catch(() => cell.widget.toast(this.t('layouts.openFailed'), 'error'))
       .finally(() => {
         this.relayDepth--;
+        if (!this.destroyed) this.applySharedDrawingControls();
+        if (!this.destroyed && this.options.sharedSettingsStorageKey) this.quietly(() => this.applySharedSettings(cell.widget));
         if (!this.destroyed && this.sync.drawings && this.cells.includes(cell)) {
           const source = this.cells.find(c => c !== cell && c.widget.getSymbol() === cell.widget.getSymbol());
           if (source) this.copyDrawings(source);
         }
         if (restoredOk && !this.destroyed && this.cells.includes(cell)) this.options.onChartUnpark?.(cell.widget, this.cells.indexOf(cell));
       });
+  }
+
+  /** Restore/grow must not replace the user's current shared preferences. */
+  private applySharedDrawingControls(): void {
+    const controls = this.sharedDrawingControls;
+    if (this.options.sharedDrawingTools && controls) this.quietly(() => {
+      for (const cell of this.cells) cell.widget.setDrawingControls(controls);
+    });
+  }
+
+  private sharedLookKey(theme: string): string {
+    return `${this.options.sharedSettingsStorageKey}:look:${theme}`;
+  }
+
+  private sharedLook(theme: string): ChartStyleOverridesPatch {
+    let look = this.sharedLooks.get(theme);
+    if (!look) {
+      try {
+        look = readChartStyleOverrides(JSON.parse(browserStorage()?.getItem(this.sharedLookKey(theme)) ?? 'null')).overrides;
+      } catch { look = {}; }
+      this.sharedLooks.set(theme, look);
+    }
+    return look;
+  }
+
+  private applySharedLook(widget: ChartWidget): void {
+    const chart = widget.getChart();
+    const theme = chart.getTheme()?.name;
+    const look = theme ? this.sharedLook(theme) : {};
+    if (Object.keys(look).length > 0) chart.applyOverrides(look, { layer: 'user' });
+  }
+
+  private applySharedSettings(widget: ChartWidget): void {
+    if (Object.keys(this.sharedSettings).length > 0) widget.setSettings(this.sharedSettings);
+    this.applySharedLook(widget);
   }
 
   /** Drawings move in bursts (a drag): copy them once a frame. */
@@ -766,6 +907,11 @@ export class ChartWidgetGrid {
       this.cells.forEach((cell, index) => {
         cell.widget.moveDrawingToolsTo(index === this.active ? this.sharedDrawingToolsEl : null, index === this.active);
       });
+    }
+    if (this.selectionWorkspace) {
+      // Hide old owners first, then expose just the active pane's actions.
+      for (const [index, cell] of this.cells.entries()) if (index !== this.active) cell.widget.setSelectionToolbarWorkspace(this.selectionWorkspace, false);
+      this.cells[this.active]?.widget.setSelectionToolbarWorkspace(this.selectionWorkspace, true);
     }
     if (this.sharedStatusBarEl) {
       this.cells.forEach((cell, index) => {

@@ -147,6 +147,10 @@ export interface FeaturesConfig {
    * keep only the legend updating on hover.
    */
   crosshairTooltip?: boolean;
+  /** Pin the candle readout with Alt-click or a touch long press (on by default). Off leaves ordinary crosshair and drawing gestures intact. */
+  pinnedTooltip?: boolean;
+  /** Require a 500 ms touch hold before moving or resizing existing drawings; quick swipes pan instead. Off by default; mouse, new drawings and trading lines are unchanged. */
+  touchDrawingHold?: boolean;
   /** Enable keyboard shortcuts (arrows, +/-, Home/End, Space) */
   keyboard?: boolean;
 
@@ -327,6 +331,12 @@ export interface ChartOptions {
    * (50 bars a pixel); below a pixel bars are drawn a pixel column at a time.
    */
   minBarUnit?: number;
+  /**
+   * The narrowest the right price scale gets, px. Default 70. The scale is
+   * always as wide as its widest label or tag needs, so a lower number only
+   * gives back what short prices leave empty: worth having on a phone.
+   */
+  minPriceAxisWidth?: number;
   /**
    * How prices read on the price scale and everything that prints one (axis,
    * crosshair, last-price tag, legend, tooltip, orders, alerts, drawings): a

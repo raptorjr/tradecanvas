@@ -182,3 +182,25 @@ describe('ChartMarkManager', () => {
     }
   });
 });
+
+
+describe('scheduled folder marks', () => {
+  it('preserves validated opt-in properties', () => {
+    expect(readChartMarks([mark('a', 0, {shape:'folder', priority:3, future:true})])[0]).toMatchObject({shape:'folder', priority:3, future:true});
+  });
+  it('projects only opted-in future marks into empty slots and keeps replay sealed', () => {
+    const m=new ChartMarkManager();m.setDataGetter(()=>bars);
+    m.setMarks([mark('old', 110*MINUTE),mark('scheduled',112*MINUTE,{future:true,shape:'folder'})]);
+    const view={...viewport,offset:300};
+    expect(m.badges(view).map(b=>[b.marks[0].id,b.x])).toEqual([['scheduled',825]]);
+    m.setRevealUntil(100*MINUTE);expect(m.badges(view)).toEqual([]);
+    m.setRevealUntil(null);m.setDataGetter(()=>bars.slice(-1));expect(m.badges(view)).toEqual([]);
+  });
+  it('draws a folder using the highest priority mark, retaining the count and hit target', () => {
+    const m=new ChartMarkManager();m.setDataGetter(()=>bars);
+    m.setMarks([mark('low',20*MINUTE,{priority:1}),mark('high',21*MINUTE,{shape:'folder',priority:3,color:'#f00'})]);
+    const {ctx,calls,texts}=recordingCtx();m.render(ctx,viewport,DARK_THEME);
+    expect(calls.some(c=>c.name==='lineTo')).toBe(true);expect(texts).toEqual(['2']);
+    expect(m.badgeAt({x:205,y:387},viewport)?.marks.map(x=>x.id)).toEqual(['low','high']);
+  });
+});

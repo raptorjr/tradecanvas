@@ -17,9 +17,9 @@ describe('autoPricePrecision', () => {
 
 describe('requiredPriceAxisWidth', () => {
   it('measures the scale’s labels in the market’s decimals too', () => {
-    // With 0 decimals every label is "123,456,789": 11 chars → 66px + 22px crosshair-pill chrome = 88.
+    // With 0 decimals every label is "123,456,789": 11 chars → 66px + 14px of margins = 80.
     // ("123,456,789.00" on the scale would need 14 chars: 84px + 14px label chrome = 98 → 100.)
-    expect(requiredPriceAxisWidth({ ...base, min: 123_456_000, max: 123_456_789, tagPrecision: 0 })).toBe(88);
+    expect(requiredPriceAxisWidth({ ...base, min: 123_456_000, max: 123_456_789, tagPrecision: 0 })).toBe(80);
   });
 
   it('measures the scale’s labels as the axis writes them, in percent too', () => {
@@ -40,10 +40,27 @@ describe('requiredPriceAxisWidth', () => {
     expect(requiredPriceAxisWidth({ ...base, min: 10, max: 20 })).toBe(PRICE_AXIS_WIDTH);
   });
 
+  it('goes below the default only as far as the labels allow, when given a lower minimum', () => {
+    // "3,651.9" is 7 chars → 42px + 14px of margins = 56.
+    const gold = { ...base, min: 3_630, max: 3_680, lastPrice: 3_651.9, tagPrecision: 1 };
+    expect(requiredPriceAxisWidth(gold)).toBe(PRICE_AXIS_WIDTH);
+    expect(requiredPriceAxisWidth({ ...gold, minWidth: 48 })).toBe(56);
+    // Longer prices still get the room they need.
+    expect(requiredPriceAxisWidth({ ...base, min: 123_456_000, max: 123_456_789, tagPrecision: 0, minWidth: 48 })).toBe(80);
+  });
+
+  it('makes room for the bar countdown where it is wider than the prices', () => {
+    const gold = { ...base, min: 3_630, max: 3_680, lastPrice: 3_651.9, tagPrecision: 1, minWidth: 48 };
+    expect(requiredPriceAxisWidth({ ...gold, countdown: '0:00' })).toBe(56);
+    // "00:00:00" is 8 chars → 48px + 14px of margins = 62 → 64.
+    expect(requiredPriceAxisWidth({ ...gold, countdown: '00:00:00' })).toBe(64);
+    expect(requiredPriceAxisWidth({ ...gold, countdown: null })).toBe(56);
+  });
+
   it('widens for sub-cent labels so the price tag is not clipped', () => {
     const w = requiredPriceAxisWidth({ ...base, min: 0.0000042, max: 0.0000045, lastPrice: 0.000004349 });
-    // "0.000004349" = 11 chars → 66px + 22px crosshair-pill chrome = 88.
-    expect(w).toBe(88);
+    // "0.000004349" = 11 chars → 66px + 14px of margins = 80.
+    expect(w).toBe(80);
   });
 
   it('accounts for a longer explicit market precision', () => {

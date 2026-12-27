@@ -838,6 +838,20 @@ export class WidgetDrawingSidebar {
     if (refocus) button?.focus();
   }
 
+  getRecentTools(): DrawingToolType[] {
+    return [...this.groupTools];
+  }
+
+  setRecentTools(tools: readonly DrawingToolType[]): void {
+    this.config.drawingToolGroups.forEach((group, i) => {
+      const picked = group.tools.find(t => tools.includes(t.value))?.value;
+      if (!picked || picked === this.groupTools[i]) return;
+      this.groupTools[i] = picked;
+      this.groupIcons[i].innerHTML = createToolIcon(picked, TOOL_ICON_PX);
+      if (group.tools.length > 1) this.groupButtons[i].setAttribute('aria-label', `${group.label}: ${toolLabel(this.config.drawingToolGroups, picked)}`);
+    });
+  }
+
   update(state: WidgetState): void {
     // Cursor active
     if (this.cursorBtn) {

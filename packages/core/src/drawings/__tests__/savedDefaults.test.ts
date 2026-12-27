@@ -78,12 +78,14 @@ describe('a level line on the axes', () => {
     expect(spans[0].color).toBe('#f5a524');
   });
 
-  it('leaves a line whose price is turned off untagged, until it is selected', () => {
+  it('keeps the axis tag hidden even while selected when its setting is off', () => {
     const manager = managerWithTools();
     const id = manager.addDrawing({ type: 'horizontalLine', anchors: [A], options: { showPrice: false } });
     const viewport = { chartRect: { x: 0, y: 0, width: 800, height: 400 }, priceRange: { min: 0, max: 300 } } as never;
     expect(manager.axisSpans(viewport)).toEqual([]);
     manager.select(id);
+    expect(manager.axisSpans(viewport)).toEqual([]);
+    manager.setDrawingOptions(id, { showPriceOnAxis: true });
     expect(manager.axisSpans(viewport)).toHaveLength(1);
   });
 

@@ -188,6 +188,7 @@ export const AR_MESSAGES: WidgetMessages = {
   'nav.zoomOut': 'تصغير',
   'nav.scrollLeft': 'التمرير لليسار',
   'nav.scrollRight': 'التمرير لليمين',
+  'nav.latest': 'انتقل إلى أحدث شمعة',
   'nav.reset': 'إعادة ضبط عرض الرسم البياني',
 
   // Screen readers

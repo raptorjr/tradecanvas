@@ -44,6 +44,9 @@ export type ChartEventType =
   | 'resize'
   | 'orderPlace'
   | 'orderModify'
+  | 'orderQuantityClick'
+  | 'orderQuantityDrag'
+  | 'orderStopAdd'
   | 'orderCancel'
   | 'positionClose'
   | 'positionReverse'
@@ -120,6 +123,8 @@ export interface ChartEvent<T = unknown> {
 
 export interface CrosshairMovePayload {
   point: Point;
+  /** Absolute price under the pointer in the main price pane, when available. */
+  price?: number;
   bar?: OHLCBar;
   barIndex?: number;
   /**
@@ -172,6 +177,31 @@ export interface BarClickPayload {
 export interface OrderModifyPayload {
   orderId: string;
   newPrice: number;
+}
+
+/** A click on an opted-in working order's quantity. This is a UI intent, not an execution command. */
+export interface OrderQuantityClickPayload {
+  orderId: string;
+  quantity: number;
+  price: number;
+}
+
+/** Host intent to move some or all of the original working quantity to a new price. No execution is performed by the chart. */
+export interface OrderQuantityDragPayload {
+  orderId: string;
+  /** Original displayed quantity, for stale-intent validation by the host. */
+  quantity: number;
+  /** Number of units selected during the gesture. */
+  moveQuantity: number;
+  previousPrice: number;
+  newPrice: number;
+}
+
+/** A stop-loss or take-profit dragged out of a working order's tag (`TradingOrder.addStops`): where it was let go. */
+export interface OrderStopAddPayload {
+  orderId: string;
+  stopLoss?: number;
+  takeProfit?: number;
 }
 
 export interface OrderCancelPayload {
@@ -439,6 +469,9 @@ export interface ChartEventMap {
   /** A confirmed bracket the execution adapter took, as the order it placed (`connectExecution(adapter, { brackets: 'place' })`). */
   bracketOrder: { order: TradingOrder; bracket: BracketPlacePayload };
   orderModify: OrderModifyPayload;
+  orderQuantityClick: OrderQuantityClickPayload;
+  orderQuantityDrag: OrderQuantityDragPayload;
+  orderStopAdd: OrderStopAddPayload;
   orderCancel: OrderCancelPayload;
   positionClose: PositionClosePayload;
   positionModify: PositionModifyPayload;

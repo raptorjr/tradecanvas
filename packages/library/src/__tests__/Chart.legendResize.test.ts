@@ -73,6 +73,12 @@ describe('Chart — what drawing labels keep clear of', () => {
     expect(rows.width).toBeGreaterThan(0);
     chart.setLegendStack({ width: 180, height: 50 });
     expect(keepOut()).toContainEqual({ x: plot.x, y: bottom, width: 180, height: 50 });
+    chart.setLegendStack({ width: 40, height: 28, folded: true });
+    expect(keepOut()).toContainEqual({ x: plot.x, y: bottom, width: 40, height: 28 });
+    const reader = (chart as unknown as { indicatorEngine: { readFoldedLegend: () => unknown } }).indicatorEngine.readFoldedLegend;
+    expect(reader()).toEqual({ right: plot.x + 40, top: bottom });
+    chart.setLegendStack({ width: 40, height: 28 });
+    expect(reader()).toBeUndefined();
     chart.setLegendStack(null);
     expect(keepOut()).toHaveLength(1);
   });

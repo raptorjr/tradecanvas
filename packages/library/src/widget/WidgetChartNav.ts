@@ -10,6 +10,9 @@ export interface ChartNavActions {
   scroll: (direction: 1 | -1) => void;
   /** Back to the whole chart, scaled to fit. */
   reset: () => void;
+  /** Return to the newest displayed bar at the current zoom. */
+  latest?: () => void;
+  latestOffscreen?: () => boolean;
   /** The plot area in the host, where the buttons sit (centred on its bottom). */
   plotRect: () => { x: number; y: number; width: number; height: number };
 }
@@ -29,6 +32,7 @@ const MIN_ZONE_PX = 80;
  */
 export class WidgetChartNav {
   private el: HTMLDivElement;
+  private latestButton: HTMLButtonElement | null = null;
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private repeatTimer: ReturnType<typeof setInterval> | null = null;
   /** A pointer is pressing on the bar: the focus that follows is the pointer's, not the keyboard's. */
@@ -130,8 +134,33 @@ export class WidgetChartNav {
     });
 
     host.appendChild(this.el);
+    if (actions.latest && actions.latestOffscreen) {
+      const latest = document.createElement('button');
+      latest.type = 'button';
+      latest.className = 'tcw-nav-btn tcw-nav-latest';
+      latest.dataset.nav = 'latest';
+      latest.title = t('nav.latest');
+      latest.setAttribute('aria-label', latest.title);
+      latest.innerHTML = createIcon('chevronsRight', 16);
+      markPart(latest, 'navigation.scroll');
+      for (const type of ['dblclick', 'contextmenu', 'pointerdown', 'mousedown'] as const) latest.addEventListener(type, e => e.stopPropagation());
+      latest.addEventListener('click', () => { actions.latest?.(); this.refreshLatest(); });
+      this.latestButton = latest;
+      host.appendChild(latest);
+      this.refreshLatest();
+    }
     host.addEventListener('pointermove', this.onMove);
     host.addEventListener('pointerleave', this.onLeave);
+  }
+
+  /** The separate return button stays available while browsing history. */
+  refreshLatest(): void {
+    const button = this.latestButton;
+    if (!button) return;
+    const r = this.actions.plotRect();
+    button.hidden = !this.actions.latestOffscreen?.() || r.width <= 0 || r.height <= 0;
+    button.style.left = `${Math.round(r.x + r.width) - 8}px`;
+    button.style.top = `${Math.round(r.y + r.height) - this.lift - 8}px`;
   }
 
   /** Stand `px` above the plot's bottom, clear of what sits along it; 0 puts it back. */
@@ -140,6 +169,7 @@ export class WidgetChartNav {
     if (lift === this.lift) return;
     this.lift = lift;
     if (this.el.classList.contains('tcw-nav-shown')) this.place();
+    this.refreshLatest();
   }
 
   /** Step aside while `on`: hidden wherever the pointer is, a keyboard's focus on it apart. */
@@ -155,6 +185,7 @@ export class WidgetChartNav {
     this.stopHold();
     this.host.removeEventListener('pointermove', this.onMove);
     this.host.removeEventListener('pointerleave', this.onLeave);
+    this.latestButton?.remove();
     this.el.remove();
   }
 

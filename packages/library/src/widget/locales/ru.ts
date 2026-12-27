@@ -185,6 +185,7 @@ export const RU_MESSAGES: WidgetMessages = {
   'nav.zoomOut': 'Отдалить',
   'nav.scrollLeft': 'Прокрутить влево',
   'nav.scrollRight': 'Прокрутить вправо',
+  'nav.latest': 'Перейти к последней свече',
   'nav.reset': 'Сбросить вид графика',
 
   // Screen readers

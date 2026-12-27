@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { ViewportState } from '@tradecanvas/commons';
 import { FibRetracementTool } from '../tools/FibRetracement.js';
 import { HorizontalLineTool } from '../tools/HorizontalLine.js';
+import { HorizontalRayTool } from '../tools/HorizontalRay.js';
 import { drawing, recordingCtx, unitViewport } from './fixtures.js';
 
 /** A view around 100,000, where the market's one decimal differs from the size's two. */
@@ -37,4 +38,16 @@ describe('drawing price labels', () => {
     new HorizontalLineTool().render(ctx, line, { ...near100k, pricePrecision: 1, numberLocale: 'de-DE' }, false);
     expect(texts).toContain('98.977,3');
   });
+});
+
+it('plot price labels depend only on showPrice, not the axis option', () => {
+  for (const tool of [new HorizontalLineTool(), new HorizontalRayTool()]) {
+    const state = drawing(tool.descriptor.type, [{ time: 5, price: 98977.3 }]);
+    const view = { ...near100k, pricePrecision: 1 };
+    for (const [plot, axis] of [[false, true], [true, false]]) {
+      const { ctx, texts } = recordingCtx();
+      tool.render(ctx, { ...state, options: { showPrice: plot, showPriceOnAxis: axis } }, view, false);
+      expect(texts.includes('98,977.3')).toBe(plot);
+    }
+  }
 });
