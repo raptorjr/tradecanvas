@@ -1,5 +1,7 @@
 ## Unreleased
 
+- On a phone: an auto-scale switch under the price scale (`autoScaleCorner`), Chart Settings a host opens without OK and Cancel and with a way back (`openSettings({ live, onBack })`), a crosshair label that goes by the market's step (`setCrosshairPriceStep`), and a price scale 8 px narrower with room for the bar countdown. The symbol behind the bars follows `setSymbol` when the bars are the host's.
+
 - Scheduled chart marks can opt into folder badges, priority-based cluster colour and future time slots. Hosts can request an extrapolated visible time range for scheduled events.
 
 - Opt-in `features.touchDrawingHold` makes quick swipes on existing drawings pan instead; hold to move or resize. Mouse and native trading gestures retain their existing behavior.

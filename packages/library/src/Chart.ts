@@ -143,7 +143,7 @@ import { HistoryPager, type HistoryLoader } from './HistoryPager.js';
 import { ThemeManager } from './ThemeManager.js';
 import { startOverrides } from './style/styleOptions.js';
 import { LayoutManager } from './layout/LayoutManager.js';
-import { AXIS_SHRINK_SLACK, NARROW_AXIS_SHRINK_SLACK, requiredPriceAxisWidth, nextPriceAxisWidth } from './layout/priceAxisWidth.js';
+import { PRICE_AXIS_WIDTH_VAR, AXIS_SHRINK_SLACK, NARROW_AXIS_SHRINK_SLACK, requiredPriceAxisWidth, nextPriceAxisWidth } from './layout/priceAxisWidth.js';
 import { LabelWidths } from './layout/labelWidths.js';
 import { VerticalPanGate } from './interaction/verticalPanGate.js';
 import { PluginManager } from './plugins/PluginManager.js';
@@ -637,6 +637,7 @@ export class Chart {
     if (minAxis !== undefined && Number.isFinite(minAxis) && minAxis > 0) {
       // Start there, so the first frame isn't wider than the ones after it.
       this.minPriceAxisWidth = this.priceAxisWidth = Math.round(minAxis);
+      this.container.style.setProperty(PRICE_AXIS_WIDTH_VAR, `${this.priceAxisWidth}px`);
       this.layoutManager.setPriceAxisWidth(this.priceAxisWidth);
       this.viewport.setPriceAxisWidth(this.priceAxisWidth);
     }
@@ -3794,7 +3795,20 @@ export class Chart {
   setHostBarCountdown(timeframe: TimeFrame | null): void {
     if (this.streamManager) return;
     const ms = timeframe && tickBarCount(timeframe) === null ? timeframeToMs(timeframe) : 0;
+    const room = this.barCountdown.widestText();
     this.barCountdown.setTimeframeMs(Number.isFinite(ms) && ms > 0 ? ms : 0);
+    // Its text can be wider than the prices ("22:48:12" beside "3,651.9").
+    if (this.barCountdown.widestText() !== room) this.updateViewportAndRender();
+    else this.engine.requestRender(LayerType.Hover);
+  }
+
+  /**
+   * The step the crosshair's price label goes by: a market that trades in
+   * quarters reads 28,187.25 or 28,187.50, never 28,187.37. The line stays
+   * under the pointer. Null shows the exact price again.
+   */
+  setCrosshairPriceStep(step: number | null): void {
+    this.crosshairHandler.setPriceStep(step);
     this.engine.requestRender(LayerType.Hover);
   }
 
@@ -6899,6 +6913,7 @@ export class Chart {
       format: this.priceFormatter,
       scaleLabel: (price) => this.priceAxis.labelText(price, this.viewport.getState()),
       ...this.paneAxisTexts(),
+      countdown: this.barCountdown.widestText(),
       fontFamily: theme.font.family,
       fontSizeSmall: theme.font.sizeSmall,
       measure: (text, font) => this.measureText(text, font),
@@ -6909,6 +6924,7 @@ export class Chart {
     this.priceAxisWidth = next;
     this.layoutManager.setPriceAxisWidth(next);
     this.viewport.setPriceAxisWidth(next);
+    this.container.style.setProperty(PRICE_AXIS_WIDTH_VAR, `${next}px`);
     this.panes.invalidate();
     this.viewport.setChartRect(this.getResolvedLayout().mainChartRect);
     return true;

@@ -13,6 +13,7 @@ export type {
 } from './widgetUI.js';
 export type {
   ChartWidgetOptions,
+  OpenSettingsOptions,
   WidgetLayoutsOptions,
   ChartMenuItemsContext,
   WidgetMenuItem,

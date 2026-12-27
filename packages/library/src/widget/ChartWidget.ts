@@ -4,7 +4,7 @@ import { settingToTimezone, timezoneOptions, timezoneToSetting } from './widgetT
 import { installFormControls } from './formControls.js';
 import { Chart } from '../Chart.js';
 import { DARK_THEME, LIGHT_THEME, MODERN_DARK_THEME, MODERN_LIGHT_THEME, indicatorSource, parseIndicatorSource } from '@tradecanvas/commons';
-import type { ActiveIndicatorInfo, ChartWidgetOptions, WidgetState, ChartSettingsState, DockPageHandle, DockPageSpec, DockPanelId, SettingsStylePatch } from './types.js';
+import type { ActiveIndicatorInfo, ChartWidgetOptions, OpenSettingsOptions, WidgetState, ChartSettingsState, DockPageHandle, DockPageSpec, DockPanelId, SettingsStylePatch } from './types.js';
 import { CHART_TYPES, DRAWING_TOOL_GROUPS, DEFAULT_SYMBOLS, DEFAULT_SETTINGS } from './widgetConfig.js';
 import { drawingPaletteStyle, type DrawingControlsState } from './drawingControlsState.js';
 import { SETTINGS_LOOK_KEYS } from './widgetSettingsLook.js';
@@ -378,6 +378,8 @@ export class ChartWidget {
   private visibleBarCount = 50;
   private root!: HTMLDivElement;
   private chartContainer!: HTMLDivElement;
+  /** The auto-scale switch in the chart's corner, when the host asked for it. */
+  autoScaleCorner: HTMLButtonElement | null = null;
   private loading!: WidgetLoadingOverlay;
   private historyPill!: WidgetHistoryPill;
   /** Bumped per stream connect; a connect that is no longer the latest leaves the UI to the newer one. */
@@ -741,6 +743,7 @@ export class ChartWidget {
     this.chartContainer.dir = 'ltr';
     body.appendChild(this.chartContainer);
     this.buildFavoritesBar();
+    if (this.options.autoScaleCorner) this.buildAutoScaleCorner();
 
     // Loading state: covers the empty chart until the first
     // bars land, then veils the previous chart during slow switches.
@@ -2021,8 +2024,9 @@ export class ChartWidget {
     if (this.adapter) {
       await this.connectStream();
     } else {
-      // The bars are the host's: no stream names the symbol on the legend.
+      // The bars are the host's: no stream names the symbol on the legend, or behind the bars.
       this.chart.setSymbolName(symbol);
+      this.paintWatermark();
     }
   }
 
@@ -2527,6 +2531,19 @@ export class ChartWidget {
     e.preventDefault();
     hit.spec.onPress(e);
     return true;
+  }
+
+  /** The auto-scale switch where the two scales meet (`autoScaleCorner`). */
+  private buildAutoScaleCorner(): void {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tcw-auto-corner';
+    btn.textContent = this.t('statusBar.auto');
+    btn.title = this.t('settings.autoScale');
+    btn.setAttribute('aria-label', this.t('settings.autoScale'));
+    btn.addEventListener('click', () => this.chartSettings.changeSettings({ autoScale: !this.chart.isAutoScale() }));
+    this.autoScaleCorner = btn;
+    this.chartContainer.appendChild(btn);
   }
 
   /** The symbol behind the bars, in the ink of the mode shown. */
@@ -3558,6 +3575,17 @@ export class ChartWidget {
   // --- Chart Settings ---
 
   /**
+   * Open the Chart Settings. With `live` they have no OK or Cancel: each
+   * change is kept as it is made, and closing them, however it is done, keeps
+   * them all as one undo step. `onBack` adds a back arrow, for a host whose
+   * own menu they were opened from.
+   */
+  openSettings(options: OpenSettingsOptions = {}): void {
+    this.chartSettings.openSettings(options.tab, options);
+  }
+
+
+  /**
    * The Chart Settings as they are now: the overlays, scales, crosshair,
    * legend, time zone, number format and a chart type's own settings. A
    * copy, free to keep. Read back from the chart first, so what was set on
@@ -4166,6 +4194,7 @@ export class ChartWidget {
     // Getters, so the host reads the widget as it is when asked, not as it was now.
     const w = this;
     return {
+      get autoScaleCorner() { return w.autoScaleCorner; },
       get chart() { return w.chart; },
       get comparing() { return w.comparing; },
       get destroyed() { return w.destroyed; },

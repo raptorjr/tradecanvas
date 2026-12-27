@@ -860,6 +860,33 @@
   position: relative;
 }
 
+/* The auto-scale switch where the scales meet: as wide as the price scale, as high as the time scale. */
+.tcw-auto-corner {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  z-index: 2;
+  width: var(--tc-price-axis-width, 70px);
+  height: 30px;
+  /* On the time labels' line. */
+  padding: 0 0 3px;
+  border: none;
+  background: transparent;
+  color: var(--tcw-text-dim);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tcw-auto-corner[aria-pressed='true'] {
+  color: var(--tcw-accent);
+}
+.tcw-auto-corner:focus-visible {
+  outline: 2px solid var(--tcw-accent);
+  outline-offset: -2px;
+}
+
 /* === History pill (older bars loading at the left edge) === */
 
 .tcw-history-pill {
@@ -1660,6 +1687,15 @@
   margin: 0;
   color: var(--tcw-text);
   letter-spacing: -0.015em;
+}
+
+/* With a back arrow: the title after it, the close at the far end. */
+.tcw-modal-header.tcw-has-back h3 {
+  flex: 1;
+}
+.tcw-modal-close.tcw-modal-back {
+  margin-inline-start: calc((var(--tcw-close-box) - var(--tcw-close-icon) / 2) / -2);
+  margin-inline-end: var(--tcw-space-3);
 }
 
 /* The close sized from the title, so it holds its own beside it in every look: its target phi times

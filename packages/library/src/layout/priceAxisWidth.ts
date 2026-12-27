@@ -4,8 +4,12 @@ import { PRICE_AXIS_WIDTH, autoPricePrecision, formatPrice } from '@tradecanvas/
 const LABEL_CHROME = 14;
 /** Last-price tag: its figures start 8px in, as the scale's labels do, with 6px of margin on the right. */
 const PRICE_TAG_CHROME = 14;
-/** Crosshair tag: its figures start 8px in; the rest is margin on the right, as it had with its notch. */
-const CROSSHAIR_PILL_CHROME = 22;
+/** Crosshair tag: laid out as the last-price tag is. */
+const CROSSHAIR_PILL_CHROME = 14;
+/** Countdown under the last-price tag: its figures start 8px in, with the same margin on the right. */
+const COUNTDOWN_CHROME = 14;
+/** The price axis's width as a CSS variable on the chart's container, for HTML that lines up with it. */
+export const PRICE_AXIS_WIDTH_VAR = '--tc-price-axis-width';
 /** Widths snap to this grid so a one-pixel label change doesn't relayout. */
 const WIDTH_GRANULARITY = 4;
 /** Shrinking waits until this much room is spare, so panning doesn't make the axis twitch. */
@@ -34,6 +38,8 @@ export interface PriceAxisWidthInput {
    */
   paneLabels?: readonly string[];
   paneTags?: readonly string[];
+  /** The widest the bar countdown gets on this timeframe, or null when it shows none. */
+  countdown?: string | null;
   fontFamily: string;
   fontSizeSmall: number;
   measure: (text: string, font: string) => number;
@@ -72,6 +78,7 @@ export function requiredPriceAxisWidth(input: PriceAxisWidthInput): number {
   for (const tag of input.paneTags ?? []) {
     need = Math.max(need, measure(tag, `bold ${Math.max(fontSizeSmall, 11)}px ${fontFamily}`) + PRICE_TAG_CHROME);
   }
+  if (input.countdown) need = Math.max(need, measure(input.countdown, `${fontSizeSmall}px ${fontFamily}`) + COUNTDOWN_CHROME);
   // The narrowest width stays exact; only widened axes snap to the grid.
   return need <= floor ? floor : Math.ceil(need / WIDTH_GRANULARITY) * WIDTH_GRANULARITY;
 }

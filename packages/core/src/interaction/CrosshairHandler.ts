@@ -76,6 +76,7 @@ export class CrosshairHandler {
   private spanTints: SpanTint[] = [];
   /** Fixed decimals for the price pill; `null` follows the price axis. */
   private pricePrecision: number | null = null;
+  private priceStep: number | null = null;
   private locale = 'en-US';
 
   // Deferred callback state — avoid calling during render
@@ -142,6 +143,11 @@ export class CrosshairHandler {
 
   setPricePrecision(precision: number | null): void {
     this.pricePrecision = precision;
+  }
+
+  /** The step the price label goes by, or null for the exact price under the pointer. */
+  setPriceStep(step: number | null): void {
+    this.priceStep = step !== null && Number.isFinite(step) && step > 0 ? step : null;
   }
 
   setLocale(locale: string): void {
@@ -413,7 +419,8 @@ export class CrosshairHandler {
     const font = `600 ${theme.font.sizeSmall}px ${theme.font.family}`;
 
     // ── Price pill (right axis) ──
-    const price = !this.position && this.syncedPrice !== null ? this.syncedPrice : yToPrice(y, viewport);
+    const exact = !this.position && this.syncedPrice !== null ? this.syncedPrice : yToPrice(y, viewport);
+    const price = this.priceStep === null ? exact : Math.round(exact / this.priceStep) * this.priceStep;
     const precision = this.pricePrecision ?? autoPricePrecision(viewport.priceRange.min, viewport.priceRange.max);
     const priceText = priceScaleText(price, viewport, precision, this.locale);
     const priceAxisX = chartRect.x + chartRect.width;

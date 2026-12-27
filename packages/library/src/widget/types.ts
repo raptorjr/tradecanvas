@@ -17,6 +17,7 @@ import type { Chart } from '../Chart.js';
 import type { ChartPlugin } from '../plugins/contracts.js';
 import type { ChartWidget } from './ChartWidget.js';
 import type { WatchlistList } from './WatchlistStore.js';
+import type { SettingsOpening, SettingsTab } from './WidgetSettings.js';
 
 /** The watchlist's lists and where its rows' quotes come from. */
 export interface WatchlistOptions {
@@ -48,7 +49,19 @@ export interface WatchlistOptions {
   onChange?: (lists: WatchlistList[], activeList: string) => void;
 }
 
+/** How `ChartWidget.openSettings` opens the Chart Settings. */
+export interface OpenSettingsOptions extends SettingsOpening {
+  /** The tab to open on; the Symbol tab unless given. */
+  tab?: SettingsTab;
+}
+
 export interface ChartWidgetOptions {
+  /**
+   * An auto-scale switch in the chart's corner, under the price scale and
+   * beside the time scale, lit while auto-scale is on. For a phone, where the
+   * status bar's switch is far from the scale or hidden. Default `false`.
+   */
+  autoScaleCorner?: boolean;
   /** Host-owned overlay layer, e.g. a fullscreen trading workspace. Defaults to document.body. */
   overlayContainer?: HTMLElement;
   symbol?: string;

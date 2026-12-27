@@ -14,11 +14,22 @@ export const COUNTDOWN_HEIGHT = 16;
 export class BarCountdown {
   private visible = true;
   private timeframeMs = 0;
+  /** The last length it counted down from: its room is kept while a feed is away for a moment. */
+  private roomMs = 0;
 
   setVisible(v: boolean): void { this.visible = v; }
   isVisible(): boolean { return this.visible; }
 
-  setTimeframeMs(ms: number): void { this.timeframeMs = ms; }
+  setTimeframeMs(ms: number): void {
+    this.timeframeMs = ms;
+    if (ms > 0) this.roomMs = ms;
+  }
+
+  /** The widest text it writes on this timeframe, which the price axis makes room for; null when it shows none. */
+  widestText(): string | null {
+    if (!this.visible || !(this.roomMs > 0)) return null;
+    return this.formatRemaining(this.roomMs).replace(/\d/g, '0');
+  }
 
   /** Whether the countdown has something to show for `data` now (the tag aside). */
   isShown(data: DataSeries): boolean {

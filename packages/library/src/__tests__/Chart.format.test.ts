@@ -168,6 +168,22 @@ describe('a chart’s price format', () => {
     expect(width()).toBe(four);
   });
 
+  it('makes room for a daily countdown, keeps it while the feed is away, and gives it back on a shorter bar', () => {
+    const width = () => (chart as unknown as Probe).viewport.getState().priceAxisWidth ?? PRICE_AXIS_WIDTH;
+    chart = new Chart(host, { minPriceAxisWidth: 20, features: { barCountdown: true } });
+    chart.setData(bars);
+    chart.setHostBarCountdown('5m');
+    const short = width();
+    chart.setHostBarCountdown('23h');
+    const daily = width();
+    expect(daily).toBeGreaterThan(short);
+    expect(host.style.getPropertyValue('--tc-price-axis-width')).toBe(`${daily}px`);
+    chart.setHostBarCountdown(null);
+    expect(width()).toBe(daily);
+    chart.setHostBarCountdown('5m');
+    expect(width()).toBe(short);
+  });
+
   it('keeps the default price axis for a minimum that is no width', () => {
     chart = new Chart(host, { minPriceAxisWidth: Number.NaN });
     chart.setData(bars);

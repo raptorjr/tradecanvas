@@ -6550,6 +6550,12 @@
   "options": {
     "ChartWidget": [
       {
+        "name": "autoScaleCorner",
+        "type": "boolean",
+        "doc": "An auto-scale switch in the chart's corner, under the price scale and beside the time scale, lit while auto-scale is on. For a phone, where the status bar's switch is far from the scale or hidden. Default `false`.",
+        "kind": "boolean"
+      },
+      {
         "name": "overlayContainer",
         "type": "HTMLElement",
         "doc": "Host-owned overlay layer, e.g. a fullscreen trading workspace. Defaults to document.body."

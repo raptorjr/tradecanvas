@@ -870,7 +870,7 @@ it('keeps appearance previews local and remembers confirmed colors per theme', (
   make(options);
   const widget = grid.getWidget(0)!;
   const settings = (widget as unknown as { chartSettings: {
-    showSettings(dialog: { isOpen(): boolean; open(): void }): void;
+    showSettings(dialog: { isOpen(): boolean; open(): void }, tab?: string, how?: { live?: boolean }): void;
     endSettingsEdit(keep: boolean): void;
     changeStyle(patch: ChartStyleOverridesPatch): void;
   } }).chartSettings;
@@ -884,6 +884,12 @@ it('keeps appearance previews local and remembers confirmed colors per theme', (
   settings.changeStyle({ 'background.color': '#222222' });
   settings.endSettingsEdit(true);
   expect(charts()[1].userOverrides['background.color']).toBe('#222222');
+  // Without OK and Cancel each colour is kept, and shown on the other charts, as it is picked.
+  settings.showSettings(dialog, undefined, { live: true });
+  settings.changeStyle({ 'background.color': '#333333' });
+  expect(charts()[1].userOverrides['background.color']).toBe('#333333');
+  settings.changeStyle({ 'background.color': '#222222' });
+  settings.endSettingsEdit(true);
   grid.destroy();
   make(options);
   expect(charts()[0].userOverrides['background.color']).toBe('#222222');
