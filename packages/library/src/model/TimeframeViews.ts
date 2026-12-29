@@ -4,6 +4,9 @@
  */
 export type TimeframePlace = { latest: true; fromRight: number } | { latest: false; time: number };
 
+/** The price scale a timeframe was left with: fitted to the bars, or a range of the user's. */
+export type TimeframePrice = { auto: true } | { auto: false; min: number; max: number };
+
 /** The parts of the viewport state a timeframe view reads. */
 export interface TimeframeViewState {
   barWidth: number;
@@ -49,7 +52,7 @@ export function placeOf(
  * fetch), so the view to give it waits until then.
  */
 export class TimeframeViews {
-  private readonly saved = new Map<string, { unit: number; place: TimeframePlace }>();
+  private readonly saved = new Map<string, { unit: number; place: TimeframePlace; price: TimeframePrice }>();
   /** Where the last timeframe shown was looking, for one not shown yet. */
   private carried: TimeframePlace | null = null;
   private pending: { timeframe: string; place: TimeframePlace } | null = null;
@@ -57,17 +60,17 @@ export class TimeframeViews {
   private placed: { offset: number; unit: number } | null = null;
 
   /**
-   * Leaving `previous` for `next`, with `previous` at `view` and `place`
-   * (null: nothing to keep, no bars).
+   * Leaving `previous` for `next`, with `previous` at `view`, `place`
+   * (null: nothing to keep, no bars) and `price`.
    */
-  leave(previous: string, next: string, view: TimeframeViewState, place: TimeframePlace | null): void {
+  leave(previous: string, next: string, view: TimeframeViewState, place: TimeframePlace | null, price: TimeframePrice): void {
     // Switched again before `previous`'s series came: the screen still shows
     // the one before, which is not `previous`'s view.
     const waiting = this.pending?.timeframe === previous && this.placed === null;
     if (!waiting) {
       const unit = view.barWidth + view.barSpacing;
       if (place && unit > 0) {
-        this.saved.set(previous, { unit, place });
+        this.saved.set(previous, { unit, place, price });
         this.carried = place;
       } else {
         this.carried = null;
@@ -94,6 +97,14 @@ export class TimeframeViews {
   /** The zoom `timeframe` was left at (its bar width with the gap), if it has been shown. */
   zoomFor(timeframe: string | null): number | undefined {
     return timeframe === null ? undefined : this.saved.get(timeframe)?.unit;
+  }
+
+  /**
+   * The price scale `timeframe` was left with, if it has been shown. One not
+   * shown yet has none: another timeframe's range of prices means nothing there.
+   */
+  priceFor(timeframe: string | null): TimeframePrice | undefined {
+    return timeframe === null ? undefined : this.saved.get(timeframe)?.price;
   }
 
   /**
