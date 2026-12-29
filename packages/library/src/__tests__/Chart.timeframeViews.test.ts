@@ -22,7 +22,9 @@ const centre = () => {
   const i = Math.floor(position);
   return data[i].time + (position - i) * (data[i + 1].time - data[i].time);
 };
-const show = (timeframe: '1m' | '1h', bars: OHLCBar[]) => {
+/** Where the latest bar is drawn. */
+const lastX = () => { const vs = state(); return (chart.getData().length - 1) * unit() + vs.barWidth / 2 - vs.offset; };
+const show = (timeframe: '1m' | '5m' | '1h', bars: OHLCBar[]) => {
   chart.setDataTimeframe(timeframe);
   chart.setData(bars);
 };
@@ -50,6 +52,20 @@ describe('Chart.setRememberTimeframeViews', () => {
     expect(Math.abs(centre() - target)).toBeLessThan(HOUR);
     show('1m', series(3000, MIN));
     expect(Math.abs(centre() - target)).toBeLessThan(2 * MIN);
+  });
+
+  it('brings each timeframe back to where it was left, not where the last one was', () => {
+    // 1m at the latest bar, 100 px in from the right edge.
+    chart.scrollToEnd();
+    const vs = state();
+    (chart as unknown as { viewport: { scrollBy(d: number): void } }).viewport.scrollBy(-(100 - (vs.chartRect.width - lastX())));
+    const minuteGap = state().chartRect.width - lastX();
+    show('1h', series(500, HOUR));
+    chart.goToTime(END - 200 * HOUR);
+    show('1m', series(3001, MIN));
+    expect(state().chartRect.width - lastX()).toBeCloseTo(minuteGap, 0);
+    show('1h', series(500, HOUR));
+    expect(Math.abs(centre() - (END - 200 * HOUR))).toBeLessThan(HOUR);
   });
 
   it('stays at the latest bar when the chart was there', () => {
@@ -82,12 +98,13 @@ describe('Chart.setRememberTimeframeViews', () => {
   });
 
   it('goes on to the moment as older bars come in', () => {
-    const target = END - 2500 * MIN;
+    const target = END - 2500 * 2 * MIN;
     show('1h', series(500, HOUR));
     chart.goToTime(target);
-    show('1m', series(1000, MIN));
-    chart.prependBars(series(3000, MIN).slice(0, 2000));
-    expect(Math.abs(centre() - target)).toBeLessThan(2 * MIN);
+    // 5m not shown yet: it opens at the moment 1h showed, once its bars reach it.
+    show('5m', series(200, 5 * MIN));
+    chart.prependBars(series(1000, 5 * MIN).slice(0, 800));
+    expect(Math.abs(centre() - target)).toBeLessThan(2 * 5 * MIN);
   });
 
   it('is off by default: a new timeframe opens at the latest bar', () => {

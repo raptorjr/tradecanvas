@@ -127,7 +127,7 @@ import {
 } from '@tradecanvas/core';
 import type { ChartRendererInterface, CompareValue, RangePreset, SessionHoursConfig, DrawingPatch, DrawingOrderMove } from '@tradecanvas/core';
 import { timeframeToMs } from '@tradecanvas/commons';
-import { TimeframeViews, centreTime, type TimeframeAnchor } from './model/TimeframeViews.js';
+import { TimeframeViews, placeOf, type TimeframePlace } from './model/TimeframeViews.js';
 import { resolveRenderer, isReshapedChartType } from './charts/ChartTypeStrategy.js';
 import { AutoSaveScheduler } from './state/AutoSaveScheduler.js';
 import { isValidBar } from './DataManager.js';
@@ -3976,10 +3976,11 @@ export class Chart {
   }
 
   /**
-   * Keep the view across timeframe changes: the new timeframe opens at the
-   * moment the chart was looking at (centred), or at the latest bar when it
-   * was there, and each timeframe keeps its own zoom. Off by default: a new
-   * timeframe opens at the latest bar with the zoom it had.
+   * Keep each timeframe's view: a timeframe comes back with the zoom and
+   * place it was left at (the latest bar at the same distance from the right
+   * edge, or the same moment in the past). One not shown yet opens where the
+   * last one was looking. Off by default: a new timeframe opens at the latest
+   * bar with the zoom it had.
    */
   setRememberTimeframeViews(enabled: boolean): void {
     this.rememberTimeframeViews = enabled;
@@ -3990,27 +3991,33 @@ export class Chart {
     const data = this.getDisplayData();
     const view = this.viewport.getState();
     const duration = timeframeToMs(previous) / barTimeUnit(data);
-    const time = this.isTimeAligned() ? centreTime(data, view, duration) : null;
-    this.timeframeViews.leave(previous, next, view, data.length > 0 && this.viewport.isAtEnd(), time);
+    const place = this.isTimeAligned() ? placeOf(data, view, duration) : null;
+    this.timeframeViews.leave(previous, next, view, place);
   }
 
-  private pendingTimeframeView(): TimeframeAnchor | null {
+  private pendingTimeframeView(): TimeframePlace | null {
     if (!this.rememberTimeframeViews) return null;
     return this.timeframeViews.pendingFor(this.announcedTimeframe, this.viewport.getState());
   }
 
-  /** Open the series at `anchor` with the timeframe's own zoom, when it has one. */
-  private placeTimeframeView(anchor: TimeframeAnchor): void {
+  /** Open the series at `place`, with the timeframe's own zoom when it has one. */
+  private placeTimeframeView(place: TimeframePlace): void {
     const data = this.getDisplayData();
     const vs = this.viewport.getState();
     const width = vs.chartRect.width;
     if (!data.length || width <= 0 || !this.isTimeAligned()) return;
     const unit = this.timeframeViews.zoomFor(this.announcedTimeframe) ?? vs.barWidth + vs.barSpacing;
-    const centre = anchor.latest ? data.length - 1 : Math.max(0, Math.min(data.length, timestampToBarIndex(anchor.time, data)));
+    const last = data.length - 1;
+    const centre = place.latest ? last : Math.max(0, Math.min(data.length, timestampToBarIndex(place.time, data)));
     this.viewport.restoreReplayView({ barWidth: unit, barSpacing: 0, offset: centre * unit - width / 2, plotWidth: width });
-    if (anchor.latest) this.viewport.scrollToEnd();
+    if (place.latest) {
+      // The latest bar back at its distance from the right edge.
+      const zoomed = this.viewport.getState();
+      const lastX = last * (zoomed.barWidth + zoomed.barSpacing) + zoomed.barWidth / 2 - zoomed.offset;
+      this.viewport.scrollBy(lastX - (width - place.fromRight));
+    }
     this.updateViewportAndRender();
-    this.timeframeViews.placedAt(this.viewport.getState(), anchor.latest || anchor.time >= data[0].time);
+    this.timeframeViews.placedAt(this.viewport.getState(), place.latest || place.time >= data[0].time);
   }
 
   /** The host replay's independent horizontal and manual price viewport. */

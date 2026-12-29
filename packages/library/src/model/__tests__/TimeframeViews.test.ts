@@ -1,82 +1,70 @@
 import { describe, it, expect } from 'vitest';
-import { TimeframeViews, centreTime } from '../TimeframeViews.js';
+import { TimeframeViews, placeOf } from '../TimeframeViews.js';
 
 const MIN = 60_000;
 const bars = (n: number, step = MIN) => Array.from({ length: n }, (_, i) => ({ time: i * step }));
 const view = (offset: number, barWidth = 8, barSpacing = 2, width = 400) => ({ barWidth, barSpacing, offset, chartRect: { width } });
+const past = (time: number) => ({ latest: false as const, time });
 
-describe('centreTime', () => {
+describe('placeOf', () => {
   it('reads the moment at the centre of the plot between two bars', () => {
-    // Centre at 10.5 units: half way through bar 10.
-    expect(centreTime(bars(50), view(105 - 200), MIN)).toBe(10.5 * MIN);
+    // Centre at 10.5 units: half way through bar 10; the last bar is off screen.
+    expect(placeOf(bars(500), view(105 - 200), MIN)).toEqual(past(10.5 * MIN));
   });
-  it('carries on past the last bar with the interval', () => {
-    expect(centreTime(bars(5), view(4.5 * 10 - 200), MIN)).toBe(4.5 * MIN);
+  it('keeps the latest bar by its distance from the right edge while it is on screen', () => {
+    // Bar 49 is drawn at 49 * 10 + 4 - 194 = 300: 100 px from the right edge.
+    expect(placeOf(bars(50), view(194), MIN)).toEqual({ latest: true, fromRight: 100 });
   });
   it('gives null without bars', () => {
-    expect(centreTime([], view(0), MIN)).toBeNull();
+    expect(placeOf([], view(0), MIN)).toBeNull();
   });
 });
 
 describe('TimeframeViews', () => {
-  it('keeps the latest bar, or the moment looked at, for the next timeframe', () => {
+  it('brings each timeframe back as it was left', () => {
     const views = new TimeframeViews();
-    views.leave('1m', '5m', view(0), true, 100);
-    expect(views.pendingFor('5m', view(50))).toEqual({ latest: true });
-    expect(views.pendingFor('1m', view(50))).toBeNull();
-    views.placedAt(view(50), true);
-    expect(views.pendingFor('5m', view(50))).toBeNull();
-    views.leave('5m', '1m', view(-300), false, 42);
-    expect(views.pendingFor('1m', view(0))).toEqual({ latest: false, time: 42 });
+    views.leave('5m', '1h', view(0, 12, 3), { latest: true, fromRight: 40 });
+    // 1h has not been shown: it opens where 5m was looking.
+    expect(views.pendingFor('1h', view(0))).toEqual({ latest: true, fromRight: 40 });
+    views.placedAt(view(10), true);
+    views.leave('1h', '5m', view(-300, 4, 1), past(42));
+    expect(views.pendingFor('5m', view(0))).toEqual({ latest: true, fromRight: 40 });
+    expect(views.zoomFor('5m')).toBe(15);
+    expect(views.zoomFor('1h')).toBe(5);
+    views.placedAt(view(0), true);
+    views.leave('5m', '1h', view(0, 12, 3), { latest: true, fromRight: 40 });
+    expect(views.pendingFor('1h', view(0))).toEqual(past(42));
   });
 
-  it('remembers each timeframe its own zoom', () => {
+  it('opens a timeframe not shown yet where the last one was looking', () => {
     const views = new TimeframeViews();
-    views.leave('1m', '5m', view(0, 12, 3), false, 1);
-    views.placedAt(view(0, 4, 1), true);
-    views.leave('5m', '1m', view(0, 4, 1), false, 1);
-    expect(views.zoomFor('1m')).toBe(15);
-    expect(views.zoomFor('5m')).toBe(5);
-    expect(views.zoomFor('1h')).toBeUndefined();
-  });
-
-  it('keeps the first moment while the user leaves the placed view alone', () => {
-    const views = new TimeframeViews();
-    views.leave('1m', '1h', view(0), false, 1000);
-    views.placedAt(view(70), true);
-    // 1h could not centre 1000 (edge of its data): its centre reads 1300.
-    views.leave('1h', '1m', view(70), false, 1300);
-    expect(views.pendingFor('1m', view(0))).toEqual({ latest: false, time: 1000 });
-  });
-
-  it('takes the new moment once the user has moved the view', () => {
-    const views = new TimeframeViews();
-    views.leave('1m', '1h', view(0), false, 1000);
-    views.placedAt(view(70), true);
-    views.leave('1h', '1m', view(-500), false, 600);
-    expect(views.pendingFor('1m', view(0))).toEqual({ latest: false, time: 600 });
+    views.leave('1m', '5m', view(0), past(100));
+    views.placedAt(view(0), true);
+    views.leave('5m', '15m', view(0), past(200));
+    expect(views.pendingFor('15m', view(0))).toEqual(past(200));
+    expect(views.zoomFor('15m')).toBeUndefined();
   });
 
   it('stops waiting for older bars once the user moves the view', () => {
     const views = new TimeframeViews();
-    views.leave('1h', '1m', view(0), false, 5);
+    views.leave('1h', '1m', view(0), past(5));
     views.placedAt(view(10), false);
-    expect(views.pendingFor('1m', view(10))).toEqual({ latest: false, time: 5 });
+    expect(views.pendingFor('1m', view(10))).toEqual(past(5));
     expect(views.pendingFor('1m', view(200))).toBeNull();
     expect(views.pendingFor('1m', view(10))).toBeNull();
   });
 
-  it('switching again before a series came keeps the anchor and leaves the zoom alone', () => {
+  it('switching again before a series came saves nothing for the skipped timeframe', () => {
     const views = new TimeframeViews();
-    views.leave('1m', '5m', view(0, 8, 2), false, 77);
-    views.leave('5m', '15m', view(0, 8, 2), false, 99);
+    views.leave('1m', '5m', view(0, 8, 2), past(77));
+    views.leave('5m', '15m', view(0, 8, 2), past(99));
     expect(views.zoomFor('5m')).toBeUndefined();
-    expect(views.pendingFor('15m', view(0))).toEqual({ latest: false, time: 77 });
+    expect(views.pendingFor('15m', view(0))).toEqual(past(77));
   });
 
   it('opens as without it when there was nothing to look at', () => {
     const views = new TimeframeViews();
-    views.leave('1m', '5m', view(0), false, null);
+    views.leave('1m', '5m', view(0), null);
     expect(views.pendingFor('5m', view(0))).toBeNull();
   });
 });
