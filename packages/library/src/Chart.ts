@@ -127,6 +127,7 @@ import {
 } from '@tradecanvas/core';
 import type { ChartRendererInterface, CompareValue, RangePreset, SessionHoursConfig, DrawingPatch, DrawingOrderMove } from '@tradecanvas/core';
 import { timeframeToMs } from '@tradecanvas/commons';
+import { TimeframeViews, centreTime, type TimeframeAnchor } from './model/TimeframeViews.js';
 import { resolveRenderer, isReshapedChartType } from './charts/ChartTypeStrategy.js';
 import { AutoSaveScheduler } from './state/AutoSaveScheduler.js';
 import { isValidBar } from './DataManager.js';
@@ -233,6 +234,9 @@ export class Chart {
   private execTeardown: (() => void) | null = null;
   private autoScrollOnNewBar = true;
   private hostReplayViewport = false;
+  /** Each timeframe's zoom, and the moment to keep when the timeframe changes (`setRememberTimeframeViews`). */
+  private readonly timeframeViews = new TimeframeViews();
+  private rememberTimeframeViews = false;
   /** The drawn series (Renko bricks…) the indicators were last worked out on; null: the data bars. */
   private indicatorsOnDrawn: DataSeries | null = null;
   /** The series the chart type draws, kept between frames. */
@@ -1272,7 +1276,9 @@ export class Chart {
       this.loadDuringReplay(data);
       return;
     }
-    const anchor = this.hostReplayViewport ? this.captureHostReplayAnchor() : null;
+    // A new timeframe's series opens where the last one was looking.
+    const timeframeAnchor = !restoring && data.length > 0 ? this.pendingTimeframeView() : null;
+    const anchor = this.hostReplayViewport && !timeframeAnchor ? this.captureHostReplayAnchor() : null;
     // The host can explicitly preserve a same-market replay viewport, while
     // disabling it (or clearing data) for a genuinely different symbol.
     const preservePriceScale = this.hostReplayViewport && this.getDisplayData().length > 0 && !this.priceFit.isAuto();
@@ -1309,7 +1315,8 @@ export class Chart {
     // Match the last OHLC candle, including on a replace or rewind.
     if (lastKept) this.currentPriceLine.setPrice(lastKept.close, lastKept.open);
     this.updateViewportAndRender(!anchor);
-    if (anchor && kept.length) this.restoreHostReplayAnchor(anchor);
+    if (timeframeAnchor && kept.length) this.placeTimeframeView(timeframeAnchor);
+    else if (anchor && kept.length) this.restoreHostReplayAnchor(anchor);
     else this.fitFewColumns();
     this.emitBars(kept.length);
   }
@@ -1337,6 +1344,8 @@ export class Chart {
    */
   prependBars(bars: OHLCBar[]): number {
     if (this.replaySession) return this.series.prepend(bars).taken;
+    // Older bars may bring the moment a new timeframe was opened at.
+    const timeframeAnchor = this.pendingTimeframeView();
     // The bar at the left edge, by time: Renko bricks and the like are rebuilt
     // from the whole series, so counting what was added would not find it.
     const shown = this.getDisplayData();
@@ -1359,6 +1368,7 @@ export class Chart {
       this.viewport.prependBars(now - leftIndex);
     }
     this.updateViewportAndRender();
+    if (timeframeAnchor) this.placeTimeframeView(timeframeAnchor);
     return taken;
   }
 
@@ -3600,6 +3610,7 @@ export class Chart {
     if (this.indicatorEngine.setTimeframe(timeframe)) this.updateViewportAndRender();
     this.drawingManager.setTimeframe(timeframe);
     if (timeframe === previous) return;
+    if (this.rememberTimeframeViews && previous && timeframe) this.leaveTimeframe(previous, timeframe);
     this.announcedTimeframe = timeframe;
     if (timeframe) this.eventBus.emit('timeframeChange', { timeframe, previous });
   }
@@ -3962,6 +3973,44 @@ export class Chart {
    * bars only when they reach the rightmost 10% of the plot. */
   setHostReplayViewport(enabled: boolean): void {
     this.hostReplayViewport = enabled;
+  }
+
+  /**
+   * Keep the view across timeframe changes: the new timeframe opens at the
+   * moment the chart was looking at (centred), or at the latest bar when it
+   * was there, and each timeframe keeps its own zoom. Off by default: a new
+   * timeframe opens at the latest bar with the zoom it had.
+   */
+  setRememberTimeframeViews(enabled: boolean): void {
+    this.rememberTimeframeViews = enabled;
+    if (!enabled) this.timeframeViews.clear();
+  }
+
+  private leaveTimeframe(previous: TimeFrame, next: TimeFrame): void {
+    const data = this.getDisplayData();
+    const view = this.viewport.getState();
+    const duration = timeframeToMs(previous) / barTimeUnit(data);
+    const time = this.isTimeAligned() ? centreTime(data, view, duration) : null;
+    this.timeframeViews.leave(previous, next, view, data.length > 0 && this.viewport.isAtEnd(), time);
+  }
+
+  private pendingTimeframeView(): TimeframeAnchor | null {
+    if (!this.rememberTimeframeViews) return null;
+    return this.timeframeViews.pendingFor(this.announcedTimeframe, this.viewport.getState());
+  }
+
+  /** Open the series at `anchor` with the timeframe's own zoom, when it has one. */
+  private placeTimeframeView(anchor: TimeframeAnchor): void {
+    const data = this.getDisplayData();
+    const vs = this.viewport.getState();
+    const width = vs.chartRect.width;
+    if (!data.length || width <= 0 || !this.isTimeAligned()) return;
+    const unit = this.timeframeViews.zoomFor(this.announcedTimeframe) ?? vs.barWidth + vs.barSpacing;
+    const centre = anchor.latest ? data.length - 1 : Math.max(0, Math.min(data.length, timestampToBarIndex(anchor.time, data)));
+    this.viewport.restoreReplayView({ barWidth: unit, barSpacing: 0, offset: centre * unit - width / 2, plotWidth: width });
+    if (anchor.latest) this.viewport.scrollToEnd();
+    this.updateViewportAndRender();
+    this.timeframeViews.placedAt(this.viewport.getState(), anchor.latest || anchor.time >= data[0].time);
   }
 
   /** The host replay's independent horizontal and manual price viewport. */

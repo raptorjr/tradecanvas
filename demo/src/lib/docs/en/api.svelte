@@ -132,7 +132,11 @@ chart.setVisibleRangePreset('3M')       // 1D 5D 1M 3M 6M YTD 1Y 5Y All
 chart.setMinBarUnit(0.05)               // narrower bars, so 'All' fits a long series (0.25 by default)
 chart.goToTime(Date.UTC(2025, 0, 1))    // centre that bar (Alt+G in the widget)
 chart.setVisibleRange(from, to)         // the bars between two times, edge to edge (Go to's Custom range)
-chart.getVisibleTimeRange()             // { from, to }: the first and last bars on screen, or null`}</code></pre>
+chart.getVisibleTimeRange()             // { from, to }: the first and last bars on screen, or null
+chart.setRememberTimeframeViews(true)   // a new timeframe opens where the last one was looking, each with its own zoom`}</code></pre>
+<p id="timeframe-views">
+  <strong>Keeping the view across timeframes.</strong> With <code>setRememberTimeframeViews(true)</code> a new timeframe opens centred on the moment the chart was looking at, or at the latest bar when it was there, and each timeframe comes back at the zoom it had. A series that starts after that moment opens at its first bar and moves on to the moment as older bars come in, unless you move the chart first. Switching back and forth without touching the chart returns to the same moment. Off by default: a new timeframe opens at the latest bar with the zoom it had.
+</p>
 <p id="long-ranges">
   <strong>Long ranges.</strong> A bar slot is never narrower than 0.25 px, so a range longer than that allows (26 years of days on a laptop) shows its newest part. In the widget a long range on the range bar switches to the timeframe whose bars fit, at 2 px a bar or more: 5Y of days goes to weeks, All to months; a short range goes back to the timeframe you picked, never finer. It switches only to timeframes your feed serves (or the bars here resample to). <code>{`features: { 'statusBar.rangeTimeframe': false }`}</code> keeps the timeframe. On a bare <code>Chart</code>, <code>minBarUnit</code> (an option, or <code>setMinBarUnit</code>) lets slots go down to 0.02 px, drawn a pixel column at a time.
 </p>
