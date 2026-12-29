@@ -127,7 +127,7 @@ import {
 } from '@tradecanvas/core';
 import type { ChartRendererInterface, CompareValue, RangePreset, SessionHoursConfig, DrawingPatch, DrawingOrderMove } from '@tradecanvas/core';
 import { timeframeToMs } from '@tradecanvas/commons';
-import { TimeframeViews, placeOf, type TimeframePlace } from './model/TimeframeViews.js';
+import { TimeframeViews, placeOf, type TimeframePlace, type TimeframePrice } from './model/TimeframeViews.js';
 import { resolveRenderer, isReshapedChartType } from './charts/ChartTypeStrategy.js';
 import { AutoSaveScheduler } from './state/AutoSaveScheduler.js';
 import { isValidBar } from './DataManager.js';
@@ -1281,7 +1281,8 @@ export class Chart {
     const anchor = this.hostReplayViewport && !timeframeAnchor ? this.captureHostReplayAnchor() : null;
     // The host can explicitly preserve a same-market replay viewport, while
     // disabling it (or clearing data) for a genuinely different symbol.
-    const preservePriceScale = this.hostReplayViewport && this.getDisplayData().length > 0 && !this.priceFit.isAuto();
+    // Not across a timeframe change: the new timeframe has its own price scale.
+    const preservePriceScale = !timeframeAnchor && this.hostReplayViewport && this.getDisplayData().length > 0 && !this.priceFit.isAuto();
     // A full replace is a new series: a stream's reconnect no longer merges into it.
     this.snapshotKey = null;
     this.endReplaySession();
@@ -3992,7 +3993,10 @@ export class Chart {
     const view = this.viewport.getState();
     const duration = timeframeToMs(previous) / barTimeUnit(data);
     const place = this.isTimeAligned() ? placeOf(data, view, duration) : null;
-    this.timeframeViews.leave(previous, next, view, place);
+    const price: TimeframePrice = this.priceFit.isAuto()
+      ? { auto: true }
+      : { auto: false, min: view.priceRange.min, max: view.priceRange.max };
+    this.timeframeViews.leave(previous, next, view, place, price);
   }
 
   private pendingTimeframeView(): TimeframePlace | null {
@@ -4016,8 +4020,20 @@ export class Chart {
       const lastX = last * (zoomed.barWidth + zoomed.barSpacing) + zoomed.barWidth / 2 - zoomed.offset;
       this.viewport.scrollBy(lastX - (width - place.fromRight));
     }
+    this.applyTimeframePrice(this.timeframeViews.priceFor(this.announcedTimeframe));
     this.updateViewportAndRender();
     this.timeframeViews.placedAt(this.viewport.getState(), place.latest || place.time >= data[0].time);
+  }
+
+  /** The timeframe's own price scale; none (not shown yet): the new series is fitted as usual. */
+  private applyTimeframePrice(price: TimeframePrice | undefined): void {
+    if (!price) return;
+    if (price.auto) {
+      this.priceFit.resume();
+    } else if (Number.isFinite(price.min) && Number.isFinite(price.max) && price.min < price.max) {
+      this.priceFit.hold();
+      this.viewport.setPriceRange(price.min, price.max);
+    }
   }
 
   /** The host replay's independent horizontal and manual price viewport. */

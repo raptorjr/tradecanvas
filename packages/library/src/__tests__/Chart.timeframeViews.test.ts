@@ -22,6 +22,7 @@ const centre = () => {
   const i = Math.floor(position);
   return data[i].time + (position - i) * (data[i + 1].time - data[i].time);
 };
+const priceRange = () => { const r = (state() as unknown as { priceRange: { min: number; max: number } }).priceRange; return { min: r.min, max: r.max }; };
 /** Where the latest bar is drawn. */
 const lastX = () => { const vs = state(); return (chart.getData().length - 1) * unit() + vs.barWidth / 2 - vs.offset; };
 const show = (timeframe: '1m' | '5m' | '1h', bars: OHLCBar[]) => {
@@ -66,6 +67,29 @@ describe('Chart.setRememberTimeframeViews', () => {
     expect(state().chartRect.width - lastX()).toBeCloseTo(minuteGap, 0);
     show('1h', series(500, HOUR));
     expect(Math.abs(centre() - (END - 200 * HOUR))).toBeLessThan(HOUR);
+  });
+
+  it('brings each timeframe back with its own price scale', () => {
+    chart.setHostReplayViewport(true);
+    // 5m: a range of the user's (as a drag of the price axis leaves).
+    show('5m', series(1000, 5 * MIN));
+    (chart as unknown as { priceFit: { hold(): void } }).priceFit.hold();
+    (chart as unknown as { viewport: { setPriceRange(a: number, b: number): void } }).viewport.setPriceRange(80, 120);
+    // 1h, not shown yet, is fitted to its own bars, not given 5m's range.
+    show('1h', series(500, HOUR));
+    expect(chart.isAutoScale()).toBe(true);
+    expect(priceRange().max).toBeLessThan(110);
+    // Another range of the user's on 1h.
+    (chart as unknown as { priceFit: { hold(): void } }).priceFit.hold();
+    (chart as unknown as { viewport: { setPriceRange(a: number, b: number): void } }).viewport.setPriceRange(50, 150);
+    show('5m', series(1000, 5 * MIN));
+    expect(chart.isAutoScale()).toBe(false);
+    expect(priceRange()).toEqual({ min: 80, max: 120 });
+    show('1h', series(500, HOUR));
+    expect(priceRange()).toEqual({ min: 50, max: 150 });
+    // 1m was left fitted: it comes back fitted.
+    show('1m', series(3000, MIN));
+    expect(chart.isAutoScale()).toBe(true);
   });
 
   it('stays at the latest bar when the chart was there', () => {
