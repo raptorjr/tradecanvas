@@ -1138,10 +1138,10 @@ export class ChartWidget {
     this.drawingSettingsPart = this.lazyPart(DIALOGS.drawingSettings, ({ WidgetDrawingSettings }) => new WidgetDrawingSettings(this.root, {
       onBegin: (id) => this.chart.beginDrawingEdit(id),
       onChange: (id, patch) => this.chart.updateDrawing(id, patch),
-      onEnd: (id, cancel, changedStyle) => {
+      onEnd: (id, cancel, changedStyle, changedOptions) => {
         this.chart.endDrawingEdit(id, { cancel });
         const drawing = this.chart.getDrawings().find(d => d.id === id);
-        if (!cancel && drawing && !drawing.locked && changedStyle) this.rememberDrawingStyle(drawing.type, changedStyle);
+        if (!cancel && drawing && !drawing.locked) this.rememberDrawingEdit(drawing.type, changedStyle ?? {}, changedOptions ?? {});
         // Cancel on the words of a text just drawn takes the text back.
         if (cancel && id === this.drawingEdit.justDrawnText) this.chart.takeBackDrawing(id);
         this.drawingEdit.justDrawnText = null;
@@ -1256,6 +1256,17 @@ export class ChartWidget {
     const clean = drawingPaletteStyle(patch);
     if (!Object.keys(clean).length) return;
     this.saveDrawingDefault(type, this.chart.getDrawingToolDefaults(type), { ...this.toolDrawingStyles[type], ...clean });
+  }
+
+  /** Remember the look and tool options edited in the settings dialog for the next drawing of the tool. */
+  private rememberDrawingEdit(type: DrawingToolType, style: Partial<DrawingStyle>, options: DrawingOptions): void {
+    const clean = drawingPaletteStyle(style);
+    if (!Object.keys(clean).length && !Object.keys(options).length) return;
+    this.saveDrawingDefault(
+      type,
+      { ...this.chart.getDrawingToolDefaults(type), ...options },
+      { ...this.toolDrawingStyles[type], ...clean },
+    );
   }
 
   /** The drawing's and the chart's menus, its toolbar when selected, undo and redo, and typing an interval. */

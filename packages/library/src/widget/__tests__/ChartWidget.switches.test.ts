@@ -596,3 +596,36 @@ describe('ChartWidget order ticket', () => {
     expect(host.querySelector('.tcw-ticket-away')!.textContent).toBe('-1.00% · -1.0');
   });
 });
+
+describe('ChartWidget: the drawing settings dialog sets the next drawing of the tool', () => {
+  it('keeps a tool option switched in the dialog, with the look, for new drawings of that tool', () => {
+    make();
+    const chart = FakeChart.last as FakeChart & Record<string, unknown>;
+    const toolDefaults: [string, unknown][] = [];
+    chart.setDrawingToolDefaults = (type: string, options: unknown) => { toolDefaults.push([type, options]); };
+    chart.getDrawingToolDefaults = () => ({ extendLeft: true });
+    type Dialog = { open(t: unknown): void; close(cancel: boolean): void };
+    const dialog = (widget as unknown as { drawingSettingsPart: { now(): Dialog } }).drawingSettingsPart.now();
+    dialog.open({
+      id: 'd1',
+      type: 'trendLine',
+      name: 'Trend Line',
+      style: { color: '#4c8dff', lineWidth: 1, lineStyle: 'solid' },
+      options: { extendLeft: true, showAngle: true },
+      defs: {
+        extendLeft: { kind: 'boolean', label: 'Extend left', default: false },
+        showAngle: { kind: 'boolean', label: 'Show angle', default: false },
+      },
+      anchors: [{ time: 1000, price: 10 }, { time: 2000, price: 20 }],
+      fill: false,
+      text: false,
+    });
+    const angle = [...host.querySelectorAll<HTMLElement>('.tcw-settings-row')]
+      .find((r) => r.querySelector('.tcw-settings-label')?.textContent === 'Show angle')!
+      .querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    angle.click();
+    dialog.close(false);
+    // The option edited joins what the tool already started with.
+    expect(toolDefaults.at(-1)).toEqual(['trendLine', { extendLeft: true, showAngle: false }]);
+  });
+});
