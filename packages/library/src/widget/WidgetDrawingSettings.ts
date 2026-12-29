@@ -63,7 +63,7 @@ export interface DrawingSettingsCallbacks {
   /** An edit, shown on the chart at once. */
   onChange: (id: string, patch: DrawingSettingsPatch) => void;
   /** OK keeps the edits; Cancel, Escape or the close button put the drawing back. */
-  onEnd: (id: string, cancel: boolean, changedStyle?: Partial<DrawingStyle>) => void;
+  onEnd: (id: string, cancel: boolean, changedStyle?: Partial<DrawingStyle>, changedOptions?: DrawingOptions) => void;
   /** An anchor's time as the date and time fields show it (the chart's zone), and back. */
   inputPreferences?: () => WallTimeInputPreferences | undefined;
   toWallTime: (time: number) => { date: string; time: string };
@@ -237,6 +237,7 @@ export class WidgetDrawingSettings {
     this.menu?.close();
     this.backdrop.hidden = true;
     const changedStyle: Partial<DrawingStyle> = {};
+    const changedOptions: DrawingOptions = {};
     if (!cancel) {
       // Only appearance fields deliberately edited in this dialog become
       // future tool preferences. Never copy text or coordinates.
@@ -246,8 +247,15 @@ export class WidgetDrawingSettings {
           Object.assign(changedStyle, { [field]: this.style[field] });
         }
       }
+      // Tool options changed here (a price label switched off, say) are kept
+      // for the next drawing of the tool too, as the look is.
+      for (const [key, value] of Object.entries(this.options)) {
+        if (value !== undefined && JSON.stringify(value) !== JSON.stringify(target.options[key])) {
+          changedOptions[key] = structuredClone(value);
+        }
+      }
     }
-    this.callbacks.onEnd(target.id, cancel, changedStyle);
+    this.callbacks.onEnd(target.id, cancel, changedStyle, changedOptions);
     if (this.returnFocus?.isConnected) this.returnFocus.focus();
     this.returnFocus = null;
   }

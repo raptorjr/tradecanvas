@@ -166,6 +166,27 @@ describe('WidgetDrawingSettings: the Style tab', () => {
     ]);
   });
 
+  it('hands the options changed on OK to onEnd for the next drawing, and none on Cancel', () => {
+    const ends: unknown[] = [];
+    const remembering = new WidgetDrawingSettings(host, {
+      onBegin: () => {},
+      onChange: () => {},
+      onEnd: (_id, cancel, style, options) => ends.push([cancel, style, options]),
+      toWallTime: () => ({ date: '', time: '' }),
+      fromWallTime: () => null,
+    });
+    remembering.open(fib());
+    row('Extend left').querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    remembering.close(false);
+    remembering.open(fib());
+    row('Extend left').querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    remembering.close(true);
+    remembering.open(fib());
+    remembering.close(false);
+    expect(ends).toEqual([[false, {}, { extendLeft: true }], [true, {}, {}], [false, {}, {}]]);
+    remembering.destroy();
+  });
+
   it('edits the levels under the rest', () => {
     dialog.open(fib());
     const [, second] = [...host.querySelectorAll<HTMLElement>('.tcw-level-row')];
