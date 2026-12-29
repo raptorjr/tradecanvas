@@ -1,0 +1,91 @@
+name: Babylon tests
+
+# Fork-only (raptorjr/tradecanvas): runs the CI checks, the tests and the
+# browser scene audit on the self-hosted runner on Babylon (Unraid).
+# Trigger: push any commit to a branch named babylon-test/<topic>.
+# Deliberately NOT triggered by pull_request: this is a public fork, and a
+# self-hosted runner must never execute code from outside contributors.
+on:
+  push:
+    branches: ['babylon-test/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: babylon-tests
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Checks on Babylon
+    if: github.repository == 'raptorjr/tradecanvas'
+    runs-on: [self-hosted, babylon]
+    timeout-minutes: 45
+    env:
+      # CI runs in UTC; date and session tests assume it.
+      TZ: UTC
+      # Same version as the audit workflow, kept out of the lockfile.
+      PLAYWRIGHT_VERSION: 1.61.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Runner environment
+        run: |
+          # Browsers persist in the runner's tool cache between jobs.
+          echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TOOL_CACHE/ms-playwright" >> "$GITHUB_ENV"
+          echo "host=$(hostname) commit=$GITHUB_SHA ref=$GITHUB_REF_NAME"
+          node --version; pnpm --version; nproc; free -h || true
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      # Every step below runs even if an earlier one failed, so one run
+      # reports every result.
+      - name: Type-check
+        if: ${{ !cancelled() }}
+        run: pnpm typecheck
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: pnpm test
+      - name: Generated docs and skill examples
+        if: ${{ !cancelled() }}
+        run: pnpm docs:check
+      - name: Script tests
+        if: ${{ !cancelled() }}
+        run: pnpm test:scripts
+      - name: Eval graders
+        if: ${{ !cancelled() }}
+        run: pnpm eval:check
+      - name: Site check
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @tradecanvas/demo check
+      - name: Site tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @tradecanvas/demo test
+
+      - name: Install Playwright and Chromium
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" "playwright@$PLAYWRIGHT_VERSION"
+          npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+      - name: Scene audit
+        if: ${{ !cancelled() }}
+        run: PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" pnpm audit:scenes
+
+      - name: Keep the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: babylon-audit-scenes
+          path: .tmp/audit/*.png
+          retention-days: 7
+          if-no-files-found: ignore
